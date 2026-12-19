@@ -33,3 +33,9 @@ npm run build
 ```
 
 Cloudflare 連接 GitHub 的 main 分支，建置指令為 npm run build，靜態輸出目錄為 dist。正式環境使用 HTTPS，不需要自備 API 金鑰。自動測試涵蓋邀請碼、異常訊息與模型。發版前另以兩個獨立裝置檢查移動、揮手、登頂和離隊。
+
+### 自動驗證
+
+推送 main 或從 GitHub Actions 手動執行 Peakoria CI and Cloudflare，會跑測試、建置及封裝，再檢查正式網域的入口檔與多人遊戲內容。Pull request 僅建置。Cloudflare 的 npm run build 也會先跑單元測試。
+
+預設交由 Cloudflare 原生 Git 整合部署。如果改用 GitHub Actions 觸發 Cloudflare，請把對應 main 分支的 Deploy Hook URL 存在 GitHub Actions secret PEAKORIA_DEPLOY_HOOK，並停用重複的自動觸發。勿將 URL 寫入儲存庫。發布檢查失敗時，請確認 Cloudflare 建置紀錄、正式分支、dist 目錄與自訂網域指向。

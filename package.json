@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node --test",
     "build": "vite build",
-    "dev": "vite --host 0.0.0.0"
+    "dev": "vite --host 0.0.0.0",
+    "prebuild": "npm test"
   },
   "keywords": [],
   "author": "",

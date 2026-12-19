@@ -1,0 +1,79 @@
+name: Peakoria CI and Cloudflare
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: peakoria-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    outputs:
+      entry: ${{ steps.manifest.outputs.entry }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Check production files
+        id: manifest
+        run: |
+          test -s dist/ridge.webp
+          entry=$(grep -oE '/assets/index-[a-zA-Z0-9_-]+\.js' dist/index.html | head -1)
+          test -n "$entry"
+          test -s "dist$entry"
+          echo "entry=$entry" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Peakoria-Cloudflare
+          path: dist/
+          retention-days: 14
+  production:
+    name: Cloudflare production
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Trigger configured Cloudflare hook or use native Git integration
+        env:
+          HOOK: ${{ secrets.PEAKORIA_DEPLOY_HOOK }}
+        run: |
+          if [[ -z "$HOOK" ]]; then
+            echo "No optional hook set. Checking the existing Cloudflare Git deployment."
+            exit 0
+          fi
+          if [[ ! "$HOOK" =~ ^https://api\.cloudflare\.com/client/v4/(pages/webhooks|workers/builds)/deploy_hooks/[a-zA-Z0-9_-]+$ ]]; then
+            echo "::error::Unexpected Cloudflare Deploy Hook format."
+            exit 1
+          fi
+          curl -fsS -X POST --max-time 25 --output /dev/null "$HOOK"
+      - name: Verify the deployed game on peakoria.shworks.app
+        env:
+          ENTRY: ${{ needs.build.outputs.entry }}
+        run: |
+          site=https://peakoria.shworks.app
+          for attempt in {1..12}; do
+            if curl -fsS --max-time 8 "$site/?release=$GITHUB_SHA-$attempt" -o index.html &&
+               grep -Fq "src=\"$ENTRY\"" index.html &&
+               curl -fsS --max-time 10 "$site$ENTRY" -o game.js &&
+               grep -Fq '多人登山' game.js; then
+              echo "Verified $ENTRY on $site"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::The expected game is not live. Inspect Cloudflare project, main branch, build logs, dist output and domain mapping."
+          exit 1

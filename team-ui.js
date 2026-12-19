@@ -87,7 +87,7 @@ export function createTeam({
       ? "隊伍 " + (1 + remote.size) + "/" + CAPACITY
       : "揪團";
     $("teamBtn").classList.toggle("active", !!party.code);
-    $("waveBtn").hidden = !party.code;
+    $("waveBtn").hidden = $("chatBtn").hidden = !party.code;
     $("roomstrip").hidden = !party.code;
     $("roomstrip").textContent = liveStatus;
     if ($("peerStatus")) $("peerStatus").textContent = liveStatus;
@@ -303,6 +303,7 @@ export function createTeam({
     }
   });
   return {
+    remote,
     models: () => [...remote.values()].map((m) => m.model),
     frame,
     showParty,

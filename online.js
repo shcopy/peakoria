@@ -1,3 +1,4 @@
+import { acceptEvent, validEvent } from "./events.js";
 export const CAPACITY = 8;
 const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 export const makeCode = () =>
@@ -76,6 +77,26 @@ export class Party {
       ));
       const action = room.makeAction("hiker");
       const live = () => version === this.version;
+      const events = room.makeAction("forest");
+      const seen = new Map();
+      let eventSeq = 0;
+      const receiveEvent = (e, id) => {
+        const member = this.peers.get(id);
+        if (live() && member && acceptEvent(seen, id, e, performance.now()))
+          this.onEvent?.(e, id, member);
+      };
+      events.onMessage((e, { peerId }) => receiveEvent(e, peerId));
+      this.publish = (event) => {
+        const packet = { ...event, seq: ++eventSeq };
+        if (!live() || !this.id || !this.peers.size || !validEvent(packet))
+          return false;
+        const members = [...this.peers.keys()];
+        const peers = room.getPeers();
+        const target = members.filter((id) => Object.hasOwn(peers, id));
+        this.local?.postMessage({ id: this.id, event: packet, members });
+        if (target.length) events.send(packet, { target }).catch(() => {});
+        return !!this.local || target.length > 0;
+      };
       const report = () => {
         if (!live()) return;
         let n = this.peers.size;
@@ -99,6 +120,7 @@ export class Party {
       });
       const remove = (id) => {
         if (live() && this.peers.delete(id)) {
+          seen.delete(id);
           this.depart(id);
           report();
         }
@@ -140,8 +162,10 @@ export class Party {
           }
           if (data.full) return;
           if (data.bye) remove(data.id);
-          else if (!data.members || data.members.includes(this.id))
-            receive(data.pose, data.id);
+          else if (!data.members || data.members.includes(this.id)) {
+            if (data.event) receiveEvent(data.event, data.id);
+            else receive(data.pose, data.id);
+          }
         };
       }
       const send = () => {
@@ -209,6 +233,8 @@ export class Party {
     this.code = "";
     this.sending = false;
     this.send = null;
+    this.publish = null;
+    this.onReset?.();
     this.problem = "";
     for (const id of this.peers.keys()) this.depart(id);
     this.peers.clear();

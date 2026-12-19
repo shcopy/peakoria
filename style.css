@@ -1061,3 +1061,210 @@ body:has(#roomstrip:not([hidden])) .map {
 #interactHint:active {
   transform: translateX(-50%) scale(0.96);
 }
+
+/* Forest and party panels */
+#chatBtn {
+  position: relative;
+  font-size: 14px;
+  width: auto;
+  padding: 0 11px;
+  color: #ffe4a0;
+}
+#unread {
+  position: absolute;
+  right: -5px;
+  top: -6px;
+  background: #c9432e;
+  border: 1px solid #ffdcb4;
+  color: white;
+  font: bold 11px/18px system-ui;
+  min-width: 19px;
+  border-radius: 20px;
+}
+.trailPanel {
+  pointer-events: auto;
+  position: absolute;
+  z-index: 4;
+  right: 25px;
+  width: min(318px, calc(100vw - 20px));
+  border-radius: 18px;
+  border: 1px solid #b4ddbb55;
+  box-shadow: 0 10px 30px #081f1b45;
+  background: #102f29f7;
+  display: grid;
+  gap: 9px;
+  padding: 15px;
+  font-size: 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: calc(100dvh - 115px);
+}
+#forestPanel {
+  bottom: 96px;
+}
+#chatPanel {
+  top: 85px;
+  grid-template-rows: auto minmax(55px, min(26dvh, 240px)) auto auto auto;
+}
+.trailPanel small,
+.trailPanel label {
+  color: #c5dacf;
+  font-size: 12px;
+}
+#ui .trailPanel button {
+  min-height: 39px;
+  padding: 6px 8px;
+  background: #ffffff11;
+  border-radius: 10px;
+}
+#ui .trailPanel button:hover {
+  background: #376452;
+}
+#ui :is(#gather, #say button, #feed) {
+  background: #f5cd83;
+  color: #243d2f;
+  font-weight: 700;
+}
+#ui .trailPanel button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.panelTitle,
+.choices,
+#say {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.panelTitle strong {
+  font-size: 17px;
+  flex: 1;
+}
+.panelTitle span,
+#wildHint {
+  font-size: 13px;
+  color: #ffdb94;
+}
+#ui .panelTitle button {
+  border: none;
+  background: transparent;
+  font-size: 23px;
+  line-height: 1;
+  min-height: 32px;
+  min-width: 32px;
+}
+.choices button {
+  flex: 1;
+  white-space: nowrap;
+}
+.trailPanel select,
+.trailPanel input {
+  font: inherit;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #e1ffdd44;
+  border-radius: 9px;
+  padding: 9px;
+  background: #08241f;
+  color: white;
+}
+#messages {
+  background: #0a241f;
+  padding: 9px;
+  border-radius: 10px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  user-select: text;
+}
+#messages p {
+  margin: 0 0 7px;
+}
+#messages b {
+  color: #98e1be;
+  padding-right: 8px;
+}
+#messages .own {
+  color: #ffdb94;
+}
+#phrases button {
+  font-size: 12px;
+  padding: 5px;
+}
+#say button {
+  flex-shrink: 0;
+}
+#message {
+  font-size: 16px;
+}
+#message::placeholder {
+  color: #b1c9bd;
+}
+#wildHint:empty {
+  display: none;
+}
+#forestLabels span {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  background: #132f24dc;
+  color: #fff3c8;
+  border-radius: 12px;
+  border: 1px solid #ffe39177;
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 3px 8px;
+}
+#forestLabels .effect {
+  color: #ffdc8d;
+  font-weight: bold;
+  font-size: 15px;
+}
+#ui:has(.trailPanel:not([hidden])) .map {
+  visibility: hidden;
+}
+@media (max-width: 750px), (pointer: coarse) {
+  #chatBtn {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  #ui:has(#chatBtn:not([hidden])) .brand {
+    display: none;
+  }
+  #ui:has(#chatBtn:not([hidden])) header {
+    justify-content: flex-end;
+  }
+  .trailPanel {
+    right: 10px;
+    padding: 12px;
+    gap: 7px;
+    max-height: calc(100dvh - 90px);
+  }
+  #chatPanel {
+    top: 55px;
+  }
+  #forestPanel {
+    bottom: 70px;
+  }
+  #ui:has(#forestPanel:not([hidden])) .mobile {
+    visibility: hidden;
+  }
+  .actions button {
+    padding: 0 3px;
+    min-width: min(44px, 13vw);
+  }
+  #toast {
+    max-width: 72vw;
+    width: max-content;
+  }
+}
+@media (max-height: 530px) {
+  .trailPanel {
+    max-height: calc(100dvh - 24px);
+  }
+  #forestPanel {
+    bottom: 12px;
+  }
+  #chatPanel {
+    top: 12px;
+  }
+}

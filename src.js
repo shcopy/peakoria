@@ -1,3 +1,4 @@
+import { createForest } from "./forest.js";
 import {
   SUPPLIES,
   replenish,
@@ -551,7 +552,26 @@ const team = createTeam({
   },
   hasSave: () => saved && !saved.win,
 });
+const forest = createForest({
+  scene,
+  team,
+  camera,
+  height,
+  pathX,
+  player: () => player,
+  state: () => state,
+  tell,
+  save,
+  canAct: () => playing && !action,
+  stop: () => {
+    stopAuto();
+    keys.clear();
+    joy = { x: 0, y: 0 };
+    $("stick").style.transform = "";
+  },
+});
 function show(kind) {
+  forest.close();
   $("overlay").classList.toggle("welcome", kind === "start");
   modal = kind;
   playing = false;
@@ -634,6 +654,7 @@ function start(use) {
           camp: false,
           win: false,
         };
+  forest.reset(use ? saved : null);
   state.meals = use ? (saved?.meals ?? 3) : 3;
   state.task = use ? (saved?.task ?? 0) : 0;
   state.fill = 0;
@@ -654,7 +675,7 @@ function start(use) {
   stopAuto();
   resume();
   hud();
-  tell("沿著山徑前往山頂！");
+  tell(use ? "歡迎回到山徑！" : "點「山林」採集松果與野莓，跟小鹿打招呼！");
 }
 
 function finishAction() {
@@ -664,6 +685,8 @@ function finishAction() {
   $("supply").hidden = true;
 }
 function useSupply(type) {
+  if (forest.busy()) return;
+  forest.close();
   if (!playing || action) return;
   const { item, name } = SUPPLIES[type];
   if (!state[item]) return tell(name + "已用完，前往高山營地補給");
@@ -775,7 +798,10 @@ function photo() {
   tell("風景照片已匯出");
 }
 document.addEventListener("keydown", (e) => {
-  if (e.target.tagName === "INPUT" && e.code !== "Escape") return;
+  if (e.isComposing) return;
+  if (playing && forest.handleKey(e)) return;
+  if (["INPUT", "SELECT"].includes(e.target.tagName) && e.code !== "Escape")
+    return;
   if (e.code === "Escape" && modal === "team") {
     begun ? resume() : show("start");
     return;
@@ -1203,6 +1229,7 @@ function loop(now) {
   }
   camera.updateMatrixWorld();
   team.frame(dt);
+  forest.frame(now);
   sound.frame(dt, {
     playing,
     stage: state.stage,

@@ -310,6 +310,36 @@ export function hiker(color = 0) {
   let phase = 0,
     walk = 0;
   root.userData.color = color;
+  const left = arms[0];
+  root.userData.palm = joint(left.elbow, 0, -0.31, -0.012);
+  root.userData.toss = (t) => {
+    const swing = T.MathUtils.smoothstep(t, 0.29, 0.63);
+    const weight =
+      T.MathUtils.smoothstep(t, 0, 0.28) *
+      (1 - T.MathUtils.smoothstep(t, 0.65, 1));
+    left.arm.rotation.x = T.MathUtils.lerp(
+      left.arm.rotation.x,
+      -0.8 + 2.55 * swing,
+      weight,
+    );
+    left.arm.rotation.z = T.MathUtils.lerp(
+      left.arm.rotation.z,
+      -0.78 + 0.52 * swing,
+      weight,
+    );
+    left.elbow.rotation.x = T.MathUtils.lerp(
+      left.elbow.rotation.x,
+      1.95 - 1.7 * swing,
+      weight,
+    );
+    torso.rotation.y += weight * (0.35 - 0.68 * swing);
+  };
+  root.userData.flinch = (t) => {
+    const w = Math.sin(t * Math.PI);
+    torso.rotation.z = w * 0.16 * Math.sin(t * 10);
+    hip.position.y -= 0.12 * w;
+    torso.rotation.x -= 0.22 * w;
+  };
   root.userData.animate = (
     dt,
     gait,
@@ -322,6 +352,7 @@ export function hiker(color = 0) {
     walk = T.MathUtils.damp(walk, gait ? 1 : 0, 12, dt);
     phase += dt * (gait === 2 ? 12 : 8) * walk;
     const stride = Math.sin(phase) * walk;
+    torso.rotation.z = 0;
     torso.rotation.x = -0.09 - 0.05 * walk;
     torso.rotation.y = stride * 0.125;
     hip.position.y = 0.95 + 0.034 * Math.abs(stride);

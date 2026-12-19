@@ -24,7 +24,14 @@
           <span class="dot"></span> 雲海山徑 <span id="weather">晴朗</span>
         </div>
         <div class="header-actions">
-          <button id="teamBtn">揪團</button
+          <button
+            id="chatBtn"
+            aria-label="山友聊天室"
+            title="山友聊天室 (T)"
+            hidden
+          >
+            聊天<b id="unread" hidden></b></button
+          ><button id="teamBtn">揪團</button
           ><button id="waveBtn" aria-label="揮手" hidden>👋</button
           ><button
             id="soundBtn"
@@ -70,6 +77,42 @@
         <canvas id="map" width="160" height="170"></canvas>
         <div id="mapstage">登山口</div>
       </div>
+      <div id="forestLabels"></div>
+      <section id="forestPanel" class="trailPanel" hidden>
+        <div class="panelTitle">
+          <strong>山林互動</strong><span id="stash"></span
+          ><button aria-label="收起山林互動" data-close>×</button>
+        </div>
+        <button id="gather">採集松果與野莓</button>
+        <label for="aim">選擇附近的動物或山友 · 14 m 內</label>
+        <select id="aim" aria-label="互動目標"></select>
+        <div class="choices">
+          <button id="toss">丟松果</button><button id="feed">餵野莓</button>
+        </div>
+        <small id="wildHint" role="status"></small>
+        <small>遊戲限定，野外請勿餵食或驚擾動物。</small>
+      </section>
+      <section id="chatPanel" class="trailPanel" hidden>
+        <div class="panelTitle">
+          <strong>山友聊天室</strong><span id="chatCount"></span
+          ><button aria-label="收起聊天" data-close>×</button>
+        </div>
+        <div role="log" aria-label="房間訊息" id="messages"></div>
+        <small id="chatHint" role="status"></small>
+        <div class="choices" id="phrases">
+          <button>等我一下</button><button>這裡有動物！</button
+          ><button>一起登頂</button>
+        </div>
+        <form id="say">
+          <input
+            id="message"
+            autocomplete="off"
+            aria-label="聊天訊息"
+            placeholder="跟山友說點什麼…"
+            maxlength="120"
+          /><button>送出</button>
+        </form>
+      </section>
       <div id="toast"></div>
       <button id="interactHint"></button>
       <div id="timing" hidden><i id="needle"></i></div>
@@ -89,6 +132,8 @@
             💧<small>飲水 <b id="bottles">3</b></small></button
           ><button id="foodBtn" title="吃飯糰 (F)">
             🍙<small>吃飯 <b id="meals">3</b></small></button
+          ><button id="forestBtn" title="山林互動 (G)">
+            🌿<small>山林</small></button
           ><button id="bagBtn" title="背包">▣<small>背包</small></button
           ><button id="photoBtn" title="攝影">◎<small>拍照</small></button
           ><button id="autoBtn">➤<small>沿路走</small></button>

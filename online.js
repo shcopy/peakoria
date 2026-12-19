@@ -1,3 +1,4 @@
+import { validScore } from "./scoring.js";
 import { acceptEvent, validEvent } from "./events.js";
 export const CAPACITY = 8;
 const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -35,6 +36,7 @@ export function validPose(p) {
     p.color >= 0 &&
     p.color < 5 &&
     typeof p.win === "boolean" &&
+    (p.score === undefined || validScore(p.score)) &&
     Number.isSafeInteger(p.seq) &&
     p.seq >= 0 &&
     (p.action === undefined ||

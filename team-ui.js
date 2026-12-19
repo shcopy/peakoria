@@ -1,3 +1,4 @@
+import { standings } from "./scoring.js";
 import {
   Party,
   CAPACITY,
@@ -91,16 +92,32 @@ export function createTeam({
     $("roomstrip").hidden = !party.code;
     $("roomstrip").textContent = liveStatus;
     if ($("peerStatus")) $("peerStatus").textContent = liveStatus;
+    refreshRanks();
+  }
+  function refreshRanks() {
     if ($("members")) {
       const list = $("members");
       list.replaceChildren();
-      for (const [name, k, done] of [
-        [nickname + "（你）", color, getPose().win],
-        ...[...party.peers.values()].map((p) => [p.name, p.color, p.win]),
-      ]) {
+      const own = getPose();
+      const rows = standings([
+        {
+          id: party.id,
+          name: nickname + "（你）",
+          color,
+          score: own.score,
+          win: own.win,
+        },
+        ...[...party.peers].map(([id, p]) => ({ ...p, id })),
+      ]);
+      for (const { name, color: k, win, score, rank } of rows) {
         const row = document.createElement("div");
-        row.textContent = name + (done ? " · 已登頂" : "");
+        const label = document.createElement("span"),
+          value = document.createElement("b");
+        label.textContent =
+          (rank ? "#" + rank + "  " : "") + name + (win ? " ⚑" : "");
+        value.textContent = rank ? score + " 分" : "舊版";
         row.style.borderLeft = "4px solid " + colors[k];
+        row.append(label, value);
         list.appendChild(row);
       }
     }
@@ -111,7 +128,7 @@ export function createTeam({
       c.innerHTML =
         '<h2>登山小隊</h2><div id="peerStatus"></div><span class="roomCode">' +
         displayCode(party.code) +
-        '</span><button id="shareLink" class="secondary">複製邀請連結</button><input id="manualLink" aria-label="邀請連結" readonly hidden><div id="members"></div><button class="primary" id="teamBack">回到山徑</button><button class="plain" id="leaveRoom">離開隊伍</button>';
+        '</span><button id="shareLink" class="secondary">複製邀請連結</button><input id="manualLink" aria-label="邀請連結" readonly hidden><h3 class="rankTitle">房內互動排行</h3><div id="members"></div><button class="primary" id="teamBack">回到山徑</button><button class="plain" id="leaveRoom">離開隊伍</button>';
       $("teamBack").onclick = back;
       $("leaveRoom").onclick = () => {
         leave();
@@ -304,6 +321,7 @@ export function createTeam({
   });
   return {
     remote,
+    refreshRanks,
     models: () => [...remote.values()].map((m) => m.model),
     frame,
     showParty,

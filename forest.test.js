@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Scene, Vector3 } from "three";
 import {
-  ANIMAL_Z,
+  encounters,
   acceptEvent,
   cleanMessage,
   validEvent,
@@ -18,13 +18,15 @@ test("chat trims, strips controls and limits messages without splitting emoji", 
   for (const text of ["", 123, null, "\n", "茸".repeat(121), "野\u200b莓"])
     assert.equal(validEvent({ kind: "chat", seq: 1, text }), false);
 });
-test("only known animals can be fed and only pinecones can target peers", () => {
+test("both actions accept named peers and known animals only", () => {
   const event = { kind: "feed", seq: 1, target: "animal", id: 0 };
   assert.ok(validEvent(event));
-  for (const id of [-1, 1.6, ANIMAL_Z.length, "2", null, undefined])
+  for (const id of [-1, 1.6, encounters.length, "2", null, undefined])
     assert.equal(validEvent({ ...event, id }), false);
   const peer = { ...event, target: "peer", id: "foo" };
-  assert.equal(validEvent(peer), false);
+  assert.ok(validEvent(peer));
+  for (const id of [null, 0, "", "x".repeat(129)])
+    assert.equal(validEvent({ ...peer, id }), false);
   assert.ok(validEvent({ ...peer, kind: "toss" }));
   assert.equal(validEvent({ ...event, kind: "bogus" }), false);
 });
@@ -53,7 +55,7 @@ test("spawn has accessible fruit and wildlife, berries regrow and animals react 
   );
   const deer = wild.animals[0],
     patch = wild.patches[0];
-  assert.equal(new Set(wild.animals.map((a) => a.name)).size, 3);
+  assert.equal(new Set(wild.animals.map((a) => a.name)).size, 15);
   assert.ok(distance(patch, player) <= 4 && distance(deer, player) < RANGE);
   patch.ready = 15000;
   deer.kind = "feed";
@@ -80,4 +82,148 @@ test("throw moves the free hand and a hit reaction resets on the next pose", () 
   m.userData.flinch(0.5);
   m.userData.animate(0.02, 0, 0);
   assert.ok(palm().distanceTo(rest) < 1e-5);
+});
+
+import {
+  counters,
+  score,
+  resolveImpact,
+  standings,
+  pointsFor,
+  validScore,
+} from "./scoring.js";
+test("four successful actions earn 50 in total and do not count twice", () => {
+  const state = { interactions: counters(), st: 50 };
+  const me = {},
+    other = {};
+  for (const [kind, target, points] of [
+    ["feed", "peer", 20],
+    ["feed", "animal", 15],
+    ["toss", "peer", 10],
+    ["toss", "animal", 5],
+  ]) {
+    const flight = { source: me, target: other, event: { kind, target } };
+    assert.equal(pointsFor(kind, target), points);
+    assert.equal(resolveImpact(state, flight, me).points, points);
+    assert.equal(resolveImpact(state, flight, me).points, 0);
+  }
+  assert.equal(score(state.interactions), 50);
+  assert.deepEqual(state.interactions, [1, 1, 1, 1]);
+  assert.equal(state.st, 50);
+});
+test("only the addressed hiker recovers up to ten stamina, with no points", () => {
+  const me = {},
+    friend = {},
+    observer = {};
+  const flight = () => ({
+    source: friend,
+    target: me,
+    event: { kind: "feed", target: "peer" },
+  });
+  const state = { interactions: counters(), st: 85 };
+  assert.equal(resolveImpact(state, flight(), observer).restored, 0);
+  assert.equal(
+    resolveImpact(
+      state,
+      { ...flight(), event: { kind: "toss", target: "peer" } },
+      me,
+    ).restored,
+    0,
+  );
+  const berry = flight();
+  assert.equal(resolveImpact(state, berry, me).restored, 10);
+  assert.equal(resolveImpact(state, berry, me).restored, 0);
+  assert.equal(resolveImpact(state, flight(), me).restored, 5);
+  assert.equal(resolveImpact(state, flight(), me).restored, 0);
+  assert.equal(score(state.interactions), 0);
+  assert.equal(state.st, 100);
+});
+test("single player save restores only valid counters and old saves start at zero", () => {
+  assert.equal(score(counters()), 0);
+  assert.equal(score(counters([0, 2, 0, 1])), 35);
+  assert.deepEqual(counters([-1, 1.2, null, 1e12]), [0, 0, 0, 0]);
+  assert.equal(validScore(35), true);
+  for (const value of [null, 1, -10, NaN, 1e12, "20"])
+    assert.equal(validScore(value), false);
+});
+test("peers share ranks for ties, keep legacy clients unranked", () => {
+  const members = [
+    { id: "c", score: 5 },
+    { id: "b", score: 15 },
+    { id: "a", score: 15 },
+    { id: "d" },
+  ];
+  assert.deepEqual(
+    standings(members).map((p) => [p.id, p.rank]),
+    [
+      ["a", 1],
+      ["b", 1],
+      ["c", 3],
+      ["d", null],
+    ],
+  );
+});
+test("the received berry reaches the mouth before the hand lowers", () => {
+  const model = hiker();
+  function pose(t) {
+    model.userData.animate(0.016, 0, 0);
+    model.userData.catchBerry(t);
+    const berry = model.userData.palm.getWorldPosition(new Vector3());
+    berry.y += 0.064;
+    return berry.distanceTo(
+      model.getObjectByName("mouth").getWorldPosition(new Vector3()),
+    );
+  }
+  assert.ok(pose(0) > 0.3);
+  assert.ok(pose(0.48) < 0.085);
+  assert.ok(pose(1) > 0.6);
+});
+
+import { zodiac } from "./events.js";
+import { favorites, makeFruit } from "./fruit.js";
+import { Box3 } from "three";
+test("all twelve zodiac species and the three trail animals have matching fruit models", () => {
+  const names = new Set(encounters.map(([name]) => name));
+  assert.equal(new Set(zodiac).size, 12);
+  assert.deepEqual(names, new Set([...zodiac, "梅花鹿", "獅子", "赤腹松鼠"]));
+  assert.deepEqual(new Set(Object.keys(favorites)), names);
+  assert.equal(favorites["猴子"], "香蕉");
+  assert.equal(favorites["馬"], "蘋果");
+  assert.equal(favorites["東方神龍"], "火龍果");
+  const fruitNames = new Set(Object.values(favorites));
+  assert.equal(fruitNames.size, 11);
+  for (const fruit of fruitNames) {
+    const g = makeFruit(fruit);
+    assert.equal(g.name, fruit);
+    const size = new Box3().setFromObject(g).getSize(new Vector3());
+    assert.ok(
+      size.toArray().every((d) => d > 0.05 && d < 0.72),
+      fruit,
+    );
+  }
+});
+test("each animal can be reached from the trail, eats at its own mouth position and dodges", () => {
+  const path = (z) =>
+    17 * Math.sin((160 - z) * 0.028) + 5 * Math.sin((160 - z) * 0.061);
+  const wild = createWildlife(new Scene(), path, () => 0);
+  for (const a of wild.animals) {
+    const player = { x: path(a.z), z: a.z };
+    assert.ok(distance(player, a) < RANGE);
+    for (const kind of ["feed", "toss"])
+      assert.ok(validEvent({ seq: 1, target: "animal", id: a.id, kind }));
+    wild.frame(0, player);
+    const initial = a.mouth.getWorldPosition(new Vector3());
+    assert.ok(a.root.visible && initial.toArray().every(Number.isFinite));
+    a.kind = "feed";
+    a.until = 2700;
+    wild.frame(1100, player);
+    const bite = a.mouth.getWorldPosition(new Vector3());
+    assert.ok(bite.y < initial.y, a.name + " lowers its head");
+    a.kind = "toss";
+    a.until = 4500;
+    wild.frame(3750, player);
+    assert.ok(Math.abs(a.x - a.root.position.x) > 1.5, a.name + " dodges");
+    wild.frame(5000, player);
+    assert.ok(Math.abs(a.x - a.root.position.x) < 0.3);
+  }
 });

@@ -1,6 +1,16 @@
+import { favorites, makeFruit } from "./fruit.js";
+import { createCanvasRenderer } from "./fallback.js";
+import { zodiac } from "./events.js";
+import { modelFor } from "./fauna.js";
+import {
+  pointsFor,
+  resolveImpact,
+  counters,
+  BERRY_STAMINA,
+} from "./scoring.js";
 import * as T from "three";
 import { cleanMessage, RANGE } from "./events.js";
-import { createWildlife, projectile, distance } from "./wildlife.js";
+import { createWildlife, pinecone, distance } from "./wildlife.js";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chatPanel"),
@@ -24,6 +34,50 @@ export function createForest({
 }) {
   const wild = createWildlife(scene, pathX, height),
     party = team.party;
+  const species = [...new Set(wild.animals.map((a) => a.name))];
+  const portraits = new Map();
+  function guide(container) {
+    const fed = state().fed;
+    const count = zodiac.filter((n) => fed.includes(n)).length;
+    container.querySelector("strong").textContent =
+      "十二生肖 " + count + "/12 · 全部 " + fed.length + "/" + species.length;
+    const grid = container.querySelector(".animalGrid");
+    grid.replaceChildren();
+    for (const name of [
+      ...zodiac,
+      ...species.filter((n) => !zodiac.includes(n)),
+    ]) {
+      const a = wild.animals
+        .filter((x) => x.name === name)
+        .reduce((a, b) =>
+          distance(a, state()) < distance(b, state()) ? a : b,
+        );
+      const card = document.createElement("div"),
+        title = document.createElement("b"),
+        hint = document.createElement("small");
+      card.classList.toggle("fed", fed.includes(name));
+      title.textContent = (fed.includes(name) ? "✓ " : "") + name;
+      const d = distance(a, state());
+      hint.textContent =
+        d <= RANGE
+          ? "可互動"
+          : (a.z < state().z ? "前方 " : "回頭 ") + Math.ceil(d) + " m";
+      if (!portraits.has(name)) {
+        const obj = new T.Group();
+        modelFor(obj, name);
+        const preview = createCanvasRenderer();
+        preview.setSize(192, 120);
+        const canvas = preview.portrait(obj);
+        canvas.removeAttribute("style");
+        portraits.set(name, canvas);
+      }
+      const favorite = document.createElement("span");
+      favorite.className = "favorite";
+      favorite.textContent = "♥ " + favorites[name];
+      card.append(portraits.get(name), title, favorite, hint);
+      grid.append(card);
+    }
+  }
   const flights = new Set(),
     effects = new Set();
   let unread = 0,
@@ -165,26 +219,47 @@ export function createForest({
               .key;
     }
     const selected = list.find((o) => o.key === aim.value);
-    $("stash").textContent = "松果 " + s.cones + " · 野莓 " + s.berries;
+    $("guideBtn").textContent =
+      "動物圖鑑 · 已餵食 " +
+      state().fed.length +
+      " / " +
+      species.length +
+      "  ›";
+    $("stash").textContent = "松果 " + s.cones + " · 水果 " + s.berries;
     $("gather").textContent =
       dist > 4
         ? "走近果叢 · " + Math.ceil(dist) + " m"
         : wait > 0
           ? "果叢再生中 · " + wait + " 秒"
-          : "採集松果 × 3、野莓 × 3";
+          : "採集松果 × 3、水果 × 3";
     $("gather").disabled =
       dist > 4 || wait > 0 || (s.cones >= 12 && s.berries >= 12);
+    const peer = selected?.target === "peer";
+    const fruit = selected
+      ? peer
+        ? "野莓"
+        : favorites[selected.name]
+      : "水果";
+    const needsUpdate =
+      peer && party.peers.get(selected.id)?.score === undefined;
+    for (const kind of ["toss", "feed"]) {
+      const verb = kind === "feed" ? "餵" + fruit : "丟松果";
+      const title =
+        verb + (selected ? " +" + pointsFor(kind, selected.target) : "");
+      if ($(kind).textContent !== title) $(kind).textContent = title;
+    }
     $("toss").disabled = !selected || !s.cones || now < cooldown;
     $("feed").disabled =
-      selected?.target !== "animal" || !s.berries || now < cooldown;
-    $("wildHint").textContent =
-      !s.cones && !s.berries
+      !selected || !s.berries || now < cooldown || needsUpdate;
+    $("wildHint").textContent = needsUpdate
+      ? "這位山友需先重新整理遊戲才能接野莓。"
+      : !s.cones && !s.berries
         ? "先到紅色果叢旁採集，每種最多帶 12 個。"
         : !selected
           ? "繼續沿山道尋找動物，或靠近山友。"
-          : selected.target === "peer"
-            ? "松果只會讓山友縮一下，不扣體力。"
-            : "餵食後會出現愛心，丟松果會讓牠跳開。";
+          : peer
+            ? "野莓最多幫山友恢復 " + BERRY_STAMINA + " 點體力，松果不扣體力。"
+            : selected.name + " 喜歡" + fruit + "，果籃會自動配對。";
   }
   aim.onchange = () => updatePanel(performance.now());
   $("gather").onclick = () => {
@@ -197,9 +272,9 @@ export function createForest({
     s.berries = Math.min(12, s.berries + 3);
     save();
     updatePanel(now);
-    tell("已撿起松果、採到野莓！");
+    tell("松果和綜合果籃已補充！");
   };
-  function launch(event, source, now) {
+  function launch(event, source, now, senderName = "你") {
     const animal = event.target === "animal" ? wild.animals[event.id] : null;
     const target =
       animal?.root ??
@@ -211,7 +286,10 @@ export function createForest({
       distance(source.position, target.position) > RANGE + 4
     )
       return false;
-    const item = projectile(event.kind === "feed");
+    const item =
+      event.kind === "feed"
+        ? makeFruit(animal ? favorites[animal.name] : "野莓")
+        : pinecone();
     scene.add(item);
     flights.add({
       source,
@@ -219,6 +297,8 @@ export function createForest({
       animal,
       item,
       event,
+      senderName,
+      targetName: animal?.name ?? party.peers.get(event.id)?.name ?? "山友",
       start: now,
       origin: new T.Vector3(),
       duration: 520 + distance(source.position, target.position) * 31,
@@ -235,7 +315,9 @@ export function createForest({
       busy() ||
       !s[slot] ||
       !choice ||
-      (kind === "feed" && choice.target !== "animal")
+      (kind === "feed" &&
+        choice.target === "peer" &&
+        party.peers.get(choice.id)?.score === undefined)
     )
       return;
     const event = { kind, target: choice.target, id: choice.id };
@@ -251,7 +333,7 @@ export function createForest({
   $("toss").onclick = () => use("toss");
   party.onEvent = (event, id, p) => {
     if (event.kind === "chat") message(p.name, event.text);
-    else launch(event, team.remote.get(id)?.model, performance.now());
+    else launch(event, team.remote.get(id)?.model, performance.now(), p.name);
   };
   const pos = new T.Vector3();
   function label() {
@@ -259,7 +341,7 @@ export function createForest({
     $("forestLabels").append(span);
     return span;
   }
-  const animalLabel = label(),
+  const animalLabels = wild.animals.map(() => label()),
     patchLabel = label();
   function mark(el, root, y, text) {
     pos.copy(root.position);
@@ -282,26 +364,59 @@ export function createForest({
       animal.kind = event.kind;
       animal.until = now + (food ? 2700 : 1500);
     }
+    const { points, restored } = resolveImpact(state(), f, player());
+    if (points && animal && food && !state().fed.includes(animal.name)) {
+      state().fed.push(animal.name);
+      if ($("guide")) guide($("guide"));
+    }
     const el = label();
     el.className = "effect";
+    const reaction = food ? "♥ " + f.item.name : animal ? "咻！" : "噗！";
     effects.add({
       target,
       el,
       animal,
-      text: food ? "♥ 好吃！" : animal ? "咻！" : "噗！",
+      fruit: food ? f.item : null,
+      text: reaction + (points ? " +" + points : ""),
       start: now,
     });
-    if (target === player()) tell("山友的松果飛來啦！");
-    else if (f.source === player())
+    if (target === player()) {
+      const gain =
+        restored > 0 ? "體力 +" + Number(restored.toFixed(1)) : "體力已滿";
       tell(
-        animal
-          ? animal.name + (food ? "低頭吃起了野莓 ♥" : "輕巧地跳開了！")
-          : "松果輕輕碰到山友了！",
+        food
+          ? f.senderName + " 分享了野莓 ♥ " + gain
+          : f.senderName + " 丟來了松果！",
       );
+    } else if (points) {
+      const msg = food
+        ? "餵了「" + f.targetName + "」" + f.item.name
+        : animal
+          ? animal.name + "輕巧地跳開了！"
+          : "松果輕輕碰到" + f.targetName + "！";
+      tell(msg + " ＋" + points + " 分");
+      save();
+    }
+  }
+  function receiveBerry(target, item, t) {
+    if (!target.userData.handsBusy) target.userData.catchBerry(t);
+    target.userData.palm.getWorldPosition(item.position);
+    item.position.y += 0.064;
+    item.scale.setScalar(0.68 * (1 - T.MathUtils.smoothstep(t, 0.42, 0.61)));
   }
   function animate(now) {
     for (const f of flights) {
       const { source, item, target, animal, start, origin, duration } = f;
+      if (!target.parent || !source.parent) {
+        scene.remove(item);
+        flights.delete(f);
+        if (source === player() && !target.parent) {
+          const slot = f.event.kind === "feed" ? "berries" : "cones";
+          state()[slot] = Math.min(12, state()[slot] + 1);
+          tell("山友已離開，道具已放回背包。");
+        }
+        continue;
+      }
       const elapsed = Math.max(0, now - start);
       if (elapsed < 760) source.userData.toss(elapsed / 760);
       if (!f.released) {
@@ -309,13 +424,21 @@ export function createForest({
         f.released = elapsed >= 425;
       }
       const t = T.MathUtils.clamp((elapsed - 425) / duration, 0, 1);
-      pos.copy(target.position);
-      pos.y += animal ? (animal.type === 0 ? 0.89 : 0.41) : 1.25;
+      const catchFood = !animal && f.event.kind === "feed";
+      if (catchFood) {
+        receiveBerry(target, item, (elapsed - 425 - duration) / 1100);
+        pos.copy(item.position);
+      } else if (animal) {
+        animal.mouth.getWorldPosition(pos);
+      } else {
+        pos.copy(target.position);
+        pos.y += 1.25;
+      }
       item.position.lerpVectors(origin, pos, t);
       item.position.y += 0.5 * 19.6 * (duration / 1000) ** 2 * t * (1 - t);
       item.rotation.z = t * 9;
       if (t >= 1) {
-        scene.remove(item);
+        if (f.event.kind !== "feed") scene.remove(item);
         flights.delete(f);
         if (target.parent) impact(f, now);
       }
@@ -323,25 +446,39 @@ export function createForest({
     for (const fx of effects) {
       const age = (now - fx.start) / 1400;
       if (age >= 1 || !fx.target.parent) {
+        if (fx.fruit) scene.remove(fx.fruit);
         fx.el.remove();
         effects.delete(fx);
         continue;
       }
-      if (!fx.animal && age < 0.48) fx.target.userData.flinch(age / 0.48);
-      mark(fx.el, fx.target, (fx.animal ? 1.3 : 2.28) + age, fx.text);
+      if (fx.fruit && fx.animal) {
+        fx.animal.mouth.getWorldPosition(fx.fruit.position);
+        fx.fruit.scale.setScalar(1 - T.MathUtils.smoothstep(age, 0.18, 0.67));
+      } else if (fx.fruit) {
+        receiveBerry(fx.target, fx.fruit, (now - fx.start) / 1100);
+      } else if (!fx.animal && age < 0.48)
+        fx.target.userData.flinch(age / 0.48);
+      mark(fx.el, fx.target, (fx.animal?.height ?? 2.28) + age, fx.text);
       fx.el.style.opacity = Math.min(1, 3 * (1 - age));
     }
   }
   function reset(saved) {
     close();
     for (const f of flights) scene.remove(f.item);
-    for (const f of effects) f.el.remove();
+    for (const f of effects) {
+      f.el.remove();
+      if (f.fruit) scene.remove(f.fruit);
+    }
     flights.clear();
     effects.clear();
     for (const a of wild.animals) a.until = 0;
     for (const p of wild.patches) p.ready = 0;
     cooldown = 0;
     signature = "";
+    state().interactions = counters(saved?.interactions);
+    state().fed = species.filter(
+      (n) => Array.isArray(saved?.fed) && saved.fed.includes(n),
+    );
     aim.replaceChildren();
     if (saved !== undefined)
       for (const k of ["cones", "berries"])
@@ -360,6 +497,7 @@ export function createForest({
     $("unread").hidden = true;
   };
   return {
+    guide,
     close,
     reset,
     busy,
@@ -393,18 +531,18 @@ export function createForest({
             $("chatHint").textContent = chatTip;
         }
       }
-      const a = wild.animals.reduce(
-          (best, a) =>
-            distance(a, state()) <= 10 &&
-            (!best || distance(a, state()) < distance(best, state()))
-              ? a
-              : best,
-          null,
-        ),
-        p = nearest();
-      if (canAct() && a && a.until <= now)
-        mark(animalLabel, a.root, a.type === 0 ? 1.9 : 1.25, a.name);
-      else animalLabel.hidden = true;
+      for (const a of wild.animals) {
+        const tag = animalLabels[a.id];
+        if (canAct() && a.until <= now && distance(a, state()) <= 10)
+          mark(
+            tag,
+            a.root,
+            a.id === 1 && innerWidth < 540 ? -0.2 : a.height,
+            a.name,
+          );
+        else tag.hidden = true;
+      }
+      const p = nearest();
       if (canAct() && distance(p, state()) < 8 && now >= p.ready)
         mark(patchLabel, p.root, 1.05, "✦ 果叢");
       else patchLabel.hidden = true;

@@ -59,6 +59,10 @@ test("do not render control characters or invalid coordinates", () => {
     { color: colors.length },
     { name: "   " },
     { wave: null },
+    { score: -5 },
+    { score: "50" },
+    { score: 4.5 },
+    { score: Infinity },
   ]) {
     assert.equal(validPose({ ...pose, ...patch }), false);
   }

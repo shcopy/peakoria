@@ -364,6 +364,28 @@ export function createCanvasRenderer(read) {
     }
   }
   return {
+    // The field guide uses the same meshes even on devices without WebGL.
+    portrait(root) {
+      const bounds = new T.Box3().setFromObject(root, true);
+      const center = bounds.getCenter(new T.Vector3());
+      const size = bounds.getSize(new T.Vector3());
+      const camera = new T.PerspectiveCamera(22, w / h, 0.01, 50);
+      const distance =
+        Math.max(size.y, size.z / camera.aspect, size.x / camera.aspect) * 3.19;
+      camera.position
+        .copy(center)
+        .addScaledVector(new T.Vector3(-0.82, 0.2, 0.61).normalize(), distance);
+      camera.lookAt(center);
+      camera.updateMatrixWorld();
+      vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      root.updateMatrixWorld(true);
+      const items = [];
+      root.traverseVisible((o) => {
+        if (o.isMesh) solid(o, items);
+      });
+      for (const [, draw] of items.sort((a, b) => b[0] - a[0])) draw();
+      return canvas;
+    },
     domElement: canvas,
     shadowMap: {},
     isSoftware: true,

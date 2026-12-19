@@ -1,3 +1,4 @@
+import { rules, score } from "./scoring.js";
 import { createForest } from "./forest.js";
 import {
   SUPPLIES,
@@ -534,6 +535,7 @@ const team = createTeam({
     j: jump,
     a: Math.atan2(Math.sin(player.rotation.y), Math.cos(player.rotation.y)),
     win: state.win,
+    score: score(state.interactions),
     gait: playing ? gait : 0,
     action: action && { type: action.type, progress: action.progress },
     cargo: state.task === 3,
@@ -570,6 +572,23 @@ const forest = createForest({
     $("stick").style.transform = "";
   },
 });
+function scoreDetails() {
+  const total = score(state.interactions);
+  const rows = rules
+    .map(({ label, points }, i) => {
+      const count = state.interactions[i];
+      return `<div><span>${label}</span><span>${count} × ${points}</span><b>${count * points} 分</b></div>`;
+    })
+    .join("");
+  return `<section class="scoreDetails" data-score="${total}"><div><strong>互動總分</strong><b>${total} 分</b></div>${rows}</section>`;
+}
+function updateScoreDetails() {
+  const current = $("modalContent").querySelector(".scoreDetails");
+  if (current && current.dataset.score !== String(score(state.interactions))) {
+    current.outerHTML = scoreDetails();
+    team.refreshRanks();
+  }
+}
 function show(kind) {
   forest.close();
   $("overlay").classList.toggle("welcome", kind === "start");
@@ -583,6 +602,21 @@ function show(kind) {
   if (kind === "start") team.startMenu(c);
   else if (kind === "team") {
     c.replaceChildren();
+  } else if (kind === "guide") {
+    c.innerHTML =
+      '<section id="guide"><div class="guideTop"><h2>山林圖鑑</h2><button id="closeModal" aria-label="收起圖鑑">×</button></div><strong></strong><p>♥ 為遊戲設定的喜好，餵食後會打勾。</p><div class="animalGrid"></div></section>';
+    forest.guide($("guide"));
+    $("closeModal").onclick = resume;
+  } else if (kind === "score") {
+    c.innerHTML =
+      "<h2>山林成績單</h2>" +
+      scoreDetails() +
+      (team.party.code
+        ? '<h3 class="rankTitle">房內互動排行</h3><div id="members"></div><p>入房從零開始，同分並列。離隊後清除。</p>'
+        : "<p>分數隨本次旅程儲存。揪團後可餵山友、互丟松果。</p>") +
+      '<button class="primary" id="closeModal">回到山徑</button>';
+    team.refreshRanks();
+    $("closeModal").onclick = resume;
   } else if (kind === "bag") {
     c.innerHTML =
       '<h2>登山背包</h2><div class="inventory"><div>◈ 飲水<br><strong>' +
@@ -609,7 +643,9 @@ function show(kind) {
       state.coins +
       " 枚山徑徽章，花費 " +
       Math.round(state.elapsed) +
-      ' 秒。</p><div class="pillrow"><span>🏆 雲海旅人</span><span>⛰ 首次登頂</span></div><button class="primary" id="closeModal">欣賞山頂風景</button><button class="secondary" id="restart">再挑戰一次</button>';
+      " 秒。</p>" +
+      scoreDetails() +
+      '<div class="pillrow"><span>🏆 雲海旅人</span><span>⛰ 首次登頂</span></div><button class="primary" id="closeModal">欣賞山頂風景</button><button class="secondary" id="restart">再挑戰一次</button>';
     $("closeModal").onclick = resume;
     $("restart").onclick = () => start(false);
   } else {
@@ -675,7 +711,7 @@ function start(use) {
   stopAuto();
   resume();
   hud();
-  tell(use ? "歡迎回到山徑！" : "點「山林」採集松果與野莓，跟小鹿打招呼！");
+  tell(use ? "歡迎回到山徑！" : "點「山林」採集水果，餵猴子和小鹿！");
 }
 
 function finishAction() {
@@ -756,6 +792,7 @@ function interact() {
     hud();
     save();
   } else if (Math.hypot(state.x - summitX, state.z - summitZ) < 7) {
+    if (forest.busy()) return tell("等投擲完成再登頂！");
     if (!state.win) {
       sound.cue("summit");
       state.win = true;
@@ -778,6 +815,8 @@ $("pause").onclick = () => {
   save();
   show("pause");
 };
+$("guideBtn").onclick = () => show("guide");
+$("scoreBtn").onclick = () => show("score");
 $("bagBtn").onclick = () => show("bag");
 $("autoBtn").onclick = () => {
   auto = !auto;
@@ -957,6 +996,9 @@ function drawMap() {
   c.stroke();
 }
 function hud() {
+  $("scoreValue").textContent = score(state.interactions) + " 分";
+  if (modal === "score" || modal === "win") updateScoreDetails();
+
   $("stText").textContent = Math.round(state.st) + "%";
   $("waterText").textContent = Math.round(state.water) + "%";
   $("stBar").style.width = state.st + "%";

@@ -45,7 +45,9 @@
       </header>
       <div class="hud">
         <div class="glass stats">
-          <div class="eyebrow">登山狀態</div>
+          <button id="scoreBtn" title="查看互動計分明細">
+            <span>★ 互動分數</span><b id="scoreValue">0 分</b>
+          </button>
           <div class="stat"><span>⚡ 體力</span><b id="stText">100%</b></div>
           <div class="bar"><i id="stBar"></i></div>
           <div class="stat"><span>◈ 水分</span><b id="waterText">100%</b></div>
@@ -83,13 +85,14 @@
           <strong>山林互動</strong><span id="stash"></span
           ><button aria-label="收起山林互動" data-close>×</button>
         </div>
-        <button id="gather">採集松果與野莓</button>
+        <button id="gather">採集松果與水果</button>
         <label for="aim">選擇附近的動物或山友 · 14 m 內</label>
         <select id="aim" aria-label="互動目標"></select>
         <div class="choices">
-          <button id="toss">丟松果</button><button id="feed">餵野莓</button>
+          <button id="toss">丟松果</button><button id="feed">餵水果</button>
         </div>
         <small id="wildHint" role="status"></small>
+        <button id="guideBtn">動物圖鑑</button>
         <small>遊戲限定，野外請勿餵食或驚擾動物。</small>
       </section>
       <section id="chatPanel" class="trailPanel" hidden>

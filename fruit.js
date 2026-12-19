@@ -1,0 +1,150 @@
+import * as T from "three";
+import { oval } from "./fauna.js";
+
+// Fictional treats. Both clients derive the fruit from the same animal ID.
+export const favorites = Object.freeze({
+  猴子: "香蕉",
+  馬: "蘋果",
+  老虎: "西瓜",
+  獅子: "芒果",
+  梅花鹿: "蘋果",
+  赤腹松鼠: "野莓",
+  野兔: "草莓",
+  老鼠: "葡萄",
+  水牛: "水梨",
+  東方神龍: "火龍果",
+  青蛇: "奇異果",
+  綿羊: "水梨",
+  公雞: "葡萄",
+  山犬: "西瓜",
+  野豬: "水蜜桃",
+});
+export function makeFruit(name) {
+  const g = new T.Group();
+  g.name = name;
+  const leaf = 0x71b63a,
+    stem = 0x633c1c;
+  const part = (...args) => oval(g, ...args);
+  if (name === "香蕉") {
+    for (let i = -3; i <= 3; i++) {
+      const u = i / 3;
+      part(
+        0xffd12c,
+        u * 0.202,
+        0.117 * u * u - 0.06,
+        0,
+        0.087,
+        0.073 - 0.021 * u * u,
+        0.065,
+      ).rotation.z = 0.87 * u;
+    }
+    part(stem, -0.243, 0.111, 0, 0.022, 0.062, 0.022).rotation.z = 0.62;
+    part(0x75521d, 0.244, 0.087, 0, 0.029, 0.022, 0.025);
+  } else if (name === "西瓜") {
+    part(0x3a962f, 0, 0, 0, 0.173, 0.16, 0.19);
+    for (let i = 0; i < 7; i++) {
+      const a = (i * Math.PI * 2) / 7;
+      part(
+        0x19532e,
+        0.134 * Math.cos(a),
+        0,
+        0.148 * Math.sin(a),
+        0.043,
+        0.139,
+        0.047,
+      );
+    }
+  } else if (name === "葡萄") {
+    for (let k = 0; k < 3; k++)
+      for (let i = 0; i < 4 - k; i++) {
+        const a = (i * 2 * Math.PI) / (4 - k) + k * 0.81;
+        part(
+          k % 2 ? 0x793999 : 0xa468d4,
+          (0.087 - 0.025 * k) * Math.sin(a),
+          0.071 - k * 0.085,
+          (0.087 - 0.025 * k) * Math.cos(a),
+          0.069,
+          0.073,
+          0.069,
+        );
+      }
+    part(leaf, 0.045, 0.161, 0, 0.107, 0.032, 0.059).rotation.z = 0.26;
+  } else if (name === "火龍果") {
+    part(0xf0266d, 0, 0, 0, 0.136, 0.187, 0.132);
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4;
+      const scale = part(
+        i % 2 ? 0xa1ce31 : 0x74ae26,
+        0.115 * Math.cos(a),
+        0.124 - (i % 3) * 0.092,
+        0.115 * Math.sin(a),
+        0.029,
+        0.092,
+        0.037,
+      );
+      scale.rotation.set(0.51 * Math.sin(a), 0, -0.51 * Math.cos(a));
+    }
+  } else if (name === "奇異果") {
+    part(0x975423, 0, 0, 0, 0.153, 0.159, 0.084);
+    for (const s of [-1, 1]) {
+      part(0xb3da39, 0, 0, s * 0.067, 0.137, 0.14, 0.027);
+      part(0xfff2c5, 0, 0, s * 0.092, 0.039, 0.065, 0.009);
+      for (let k = 0; k < 8; k++)
+        part(
+          0x26190f,
+          0.067 * Math.cos(k * 0.785),
+          0.082 * Math.sin(k * 0.785),
+          0.09 * s,
+          0.011,
+          0.014,
+          0.01,
+        );
+    }
+  } else if (name === "草莓") {
+    part(0xef2039, 0, 0.023, 0, 0.131, 0.11, 0.131);
+    part(0xe41837, 0, -0.054, 0, 0.094, 0.102, 0.095);
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.257;
+      part(
+        leaf,
+        0.061 * Math.cos(a),
+        0.124,
+        0.061 * Math.sin(a),
+        0.071,
+        0.018,
+        0.05,
+      );
+      part(
+        0xffdc7a,
+        0.126 * Math.cos(a),
+        0.021,
+        0.126 * Math.sin(a),
+        0.011,
+        0.018,
+        0.011,
+      );
+    }
+  } else {
+    if (name === "水梨") {
+      part(0xd2d735, 0, -0.043, 0, 0.141, 0.127, 0.138);
+      part(0xd4d643, 0, 0.05, 0, 0.093, 0.124, 0.091);
+    } else if (name === "芒果") {
+      part(0xffad1c, 0, 0, 0, 0.138, 0.197, 0.123).rotation.z = -0.53;
+      part(0xf86b26, 0.063, 0.107, 0, 0.103, 0.082, 0.094);
+    } else if (name === "蘋果" || name === "水蜜桃") {
+      for (const s of [-1, 1])
+        part(
+          name === "蘋果" ? 0xe82b23 : 0xff9885,
+          s * 0.049,
+          0.005,
+          0,
+          0.112,
+          0.148,
+          0.14,
+        ).rotation.z = -s * 0.23;
+    } else part(0xe12242, 0, 0, 0, 0.128, 0.13, 0.128);
+    part(stem, 0, 0.149, 0, 0.014, 0.057, 0.015).rotation.z = -0.14;
+    part(leaf, -0.071, 0.164, 0, 0.094, 0.028, 0.059).rotation.z = -0.34;
+  }
+  return g;
+}

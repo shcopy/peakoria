@@ -312,6 +312,25 @@ export function hiker(color = 0) {
   root.userData.color = color;
   const left = arms[0];
   root.userData.palm = joint(left.elbow, 0, -0.31, -0.012);
+  // Bring a caught berry from the open palm to the mouth and then lower the arm.
+  root.userData.catchBerry = (t) => {
+    const lift =
+      T.MathUtils.smoothstep(t, 0, 0.47) *
+      (1 - T.MathUtils.smoothstep(t, 0.7, 1));
+    const hold =
+      T.MathUtils.smoothstep(t, -0.32, 0) *
+      (1 - T.MathUtils.smoothstep(t, 0.72, 1));
+    head.rotation.x += lift * (-0.125 + 0.05 * Math.sin(t * 32));
+    head.rotation.y += lift * 0.17;
+    const mouth = new T.Vector3(0, 0.012, -0.167)
+      .applyQuaternion(head.quaternion)
+      .add(head.position);
+    const grip = new T.Vector3(-0.385, 0.34, -0.365).lerp(
+      mouth.add(new T.Vector3(-0.03, -0.07, -0.04)),
+      lift,
+    );
+    reach(left.arm, left.elbow, grip, hold);
+  };
   root.userData.toss = (t) => {
     const swing = T.MathUtils.smoothstep(t, 0.29, 0.63);
     const weight =
@@ -348,6 +367,7 @@ export function hiker(color = 0) {
     action = null,
     carrying = false,
   ) => {
+    root.userData.handsBusy = !!action;
     cargo.visible = carrying;
     walk = T.MathUtils.damp(walk, gait ? 1 : 0, 12, dt);
     phase += dt * (gait === 2 ? 12 : 8) * walk;

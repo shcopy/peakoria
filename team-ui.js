@@ -135,7 +135,7 @@ export function createTeam({
       return;
     }
     c.innerHTML =
-      '<h2>多人登山</h2><p>最多 4 人，分享房號或連結就能一起出發。</p><form id="teamForm"><label>暱稱<input required maxlength="12" autocomplete="off" id="nick"></label><fieldset><legend>外套顏色</legend><div class="swatches">' +
+      '<h2>多人登山</h2><p>最多 4 人同遊。建立房間後分享連結，或輸入好友的 12 碼房號加入。</p><form id="teamForm"><label>暱稱<input required maxlength="12" autocomplete="off" id="nick"></label><fieldset><legend>外套顏色</legend><div class="swatches">' +
       colors
         .map(
           (v, i) =>

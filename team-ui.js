@@ -1,5 +1,6 @@
 import {
   Party,
+  CAPACITY,
   makeCode,
   cleanCode,
   displayCode,
@@ -83,7 +84,7 @@ export function createTeam({
   });
   function refresh() {
     $("teamBtn").textContent = party.code
-      ? "隊伍 " + (1 + remote.size) + "/4"
+      ? "隊伍 " + (1 + remote.size) + "/" + CAPACITY
       : "揪團";
     $("teamBtn").classList.toggle("active", !!party.code);
     $("waveBtn").hidden = !party.code;
@@ -135,7 +136,9 @@ export function createTeam({
       return;
     }
     c.innerHTML =
-      '<h2>多人登山</h2><p>最多 4 人同遊。建立房間後分享連結，或輸入好友的 12 碼房號加入。</p><form id="teamForm"><label>暱稱<input required maxlength="12" autocomplete="off" id="nick"></label><fieldset><legend>外套顏色</legend><div class="swatches">' +
+      "<h2>多人登山</h2><p>最多 " +
+      CAPACITY +
+      ' 人同遊。建立房間後分享連結，或輸入好友的 12 碼房號加入。</p><form id="teamForm"><label>暱稱<input required maxlength="12" autocomplete="off" id="nick"></label><fieldset><legend>外套顏色</legend><div class="swatches">' +
       colors
         .map(
           (v, i) =>
@@ -216,7 +219,7 @@ export function createTeam({
   }
   function startMenu(c) {
     c.innerHTML =
-      '<div class="wordmark"><i></i> P E A K O R I A <i></i></div><h1>峰境物語</h1><p>穿過霧林，和夥伴一起走上雲海之巔。</p><div class="startActions"><button class="primary" id="multiStart">多人登山</button><button class="secondary" id="begin">單人登山</button></div>' +
+      '<div class="wordmark"><i></i> P E A K O R I A <i></i></div><h1>峰境物語</h1><p>穿過霧林，完成巡山任務，和夥伴一起登頂。</p><div class="startActions"><button class="primary" id="multiStart">多人登山</button><button class="secondary" id="begin">單人登山</button></div>' +
       (hasSave()
         ? '<button class="plain" id="resumeSaved">繼續上次旅程</button>'
         : "");
@@ -234,18 +237,45 @@ export function createTeam({
       const p = party.peers.get(id);
       if (!p) continue;
       const near = Math.hypot(own.x - p.x, own.z - p.z) < 1.1;
-      const offset = near
-        ? (sorted.indexOf(id) - sorted.indexOf(party.id)) * 0.8
+      const slot = sorted.indexOf(id),
+        ownSlot = sorted.indexOf(party.id);
+      const offset = near ? ((slot % 3) - (ownSlot % 3)) * 0.83 : 0;
+      const depth = near
+        ? (Math.floor(slot / 3) - Math.floor(ownSlot / 3)) * 1.05
         : 0;
       const k = 1 - Math.exp(-dt * 12);
       m.x += (p.x + offset - m.x) * k;
-      m.z += (p.z - m.z) * k;
+      m.z += (p.z + depth - m.z) * k;
       m.j += (p.j - m.j) * k;
       m.angle +=
         Math.atan2(Math.sin(p.a - m.angle), Math.cos(p.a - m.angle)) * k;
       m.model.rotation.y = m.angle;
       m.model.position.set(m.x, height(m.x, m.z) + m.j, m.z);
-      m.model.userData.animate(dt, p.gait, m.j, (m.wave - now) / 1000);
+      const range = Math.hypot(m.x - own.x, m.z - own.z);
+      m.model.visible = range < 48 && !(own.action && range < 3.5);
+      if (!m.model.visible) {
+        m.label.hidden = true;
+        continue;
+      }
+      if (p.action) {
+        const previous =
+          m.action?.type === p.action.type &&
+          m.action.progress <= p.action.progress
+            ? m.action.progress
+            : p.action.progress;
+        m.action = {
+          type: p.action.type,
+          progress: previous + (p.action.progress - previous) * k,
+        };
+      } else m.action = null;
+      m.model.userData.animate(
+        dt,
+        p.gait,
+        m.j,
+        (m.wave - now) / 1000,
+        m.action,
+        p.cargo === true,
+      );
       head.copy(m.model.position);
       head.y += 2.25;
       head.project(camera);

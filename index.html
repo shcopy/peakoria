@@ -8,7 +8,7 @@
     />
     <meta name="theme-color" content="#152d29" />
     <link rel="preload" as="image" href="/ridge.webp" />
-    <title>Peakoria 峰境物語｜單人與多人登山</title>
+    <title>Peakoria 峰境物語｜單人與 8 人登山</title>
   </head>
   <body>
     <div id="game"></div>
@@ -59,6 +59,10 @@
           <h2 id="objective">前往迷霧森林</h2>
           <p id="description">沿著山徑與黃色路標前進。</p>
           <div class="bar progress"><i id="progressBar"></i></div>
+          <div id="quest">
+            <span>◆ 巡山任務 <b id="questCount"></b></span>
+            <strong id="questName"></strong><small id="questDetail"></small>
+          </div>
         </div>
       </div>
       <div class="map glass">
@@ -67,16 +71,24 @@
         <div id="mapstage">登山口</div>
       </div>
       <div id="toast"></div>
-      <div id="interactHint"></div>
+      <button id="interactHint"></button>
+      <div id="timing" hidden><i id="needle"></i></div>
+      <div id="supply" class="glass" hidden>
+        <span id="supplyText"></span>
+        <div class="bar"><i id="supplyMeter"></i></div>
+      </div>
       <div class="bottom">
         <div class="keyboard glass">
           <span><kbd>W A S D</kbd> 移動</span><span><kbd>Shift</kbd> 跑步</span
           ><span><kbd>Space</kbd> 跳躍</span><span><kbd>E</kbd> 互動</span
+          ><span><kbd>R</kbd> 喝水 <kbd>F</kbd> 吃飯</span
           ><span>拖曳 旋轉視角</span>
         </div>
         <div class="actions">
-          <button id="waterBtn" title="飲水">
-            ◈<small>飲水 <b id="bottles">3</b></small></button
+          <button id="waterBtn" title="飲水 (R)">
+            💧<small>飲水 <b id="bottles">3</b></small></button
+          ><button id="foodBtn" title="吃飯糰 (F)">
+            🍙<small>吃飯 <b id="meals">3</b></small></button
           ><button id="bagBtn" title="背包">▣<small>背包</small></button
           ><button id="photoBtn" title="攝影">◎<small>拍照</small></button
           ><button id="autoBtn">➤<small>沿路走</small></button>

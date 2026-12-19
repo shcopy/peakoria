@@ -1,3 +1,4 @@
+export const CAPACITY = 8;
 const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 export const makeCode = () =>
   Array.from(
@@ -35,6 +36,12 @@ export function validPose(p) {
     typeof p.win === "boolean" &&
     Number.isSafeInteger(p.seq) &&
     p.seq >= 0 &&
+    (p.action === undefined ||
+      p.action === null ||
+      (["eat", "drink"].includes(p.action.type) &&
+        Number.isFinite(p.action.progress) &&
+        p.action.progress >= 0 &&
+        p.action.progress <= 1)) &&
     Number.isSafeInteger(p.wave)
   );
 }
@@ -61,7 +68,7 @@ export class Party {
           appId: "shcopy/peakoria-v2",
           identity: "none",
           password: code,
-          maxUsers: 4,
+          maxUsers: CAPACITY,
           maxReceiveBytes: 4096,
           ...config,
         },
@@ -79,14 +86,14 @@ export class Party {
           this.problem = "";
         this.status(
           n
-            ? "已連線 · " + (n + 1) + "/4"
+            ? "已連線 · " + (n + 1) + "/" + CAPACITY
             : this.problem || (connected ? "等待隊友加入" : "正在尋找中繼站…"),
         );
       };
       room.onError((e) => {
         if (!live()) return;
         if (e.code === "room-full") this.problem = "房間已滿，請換房";
-        if (e.code === "peer-connect-failed")
+        if (e.code === "peer-connect-failed" && !this.problem)
           this.problem = "無法直連，請換網路再試";
         report();
       });
@@ -100,8 +107,8 @@ export class Party {
         if (!live() || id === this.id || !validPose(p)) return;
         const last = this.peers.get(id);
         if (last && last.seq >= p.seq) return;
-        if (!last && this.peers.size >= 3) {
-          this.problem = "房間已滿";
+        if (!last && this.peers.size >= CAPACITY - 1) {
+          this.local?.postMessage({ id: this.id, full: id });
           return;
         }
         const pose = { ...p, name: cleanName(p.name), seen: Date.now() };
@@ -126,15 +133,27 @@ export class Party {
         ));
         channel.onmessage = ({ data }) => {
           if (!data?.id) return;
+          if (data.full === this.id && !this.peers.has(data.id)) {
+            this.problem = "房間已滿，請換房";
+            report();
+            return;
+          }
+          if (data.full) return;
           if (data.bye) remove(data.id);
-          else receive(data.pose, data.id);
+          else if (!data.members || data.members.includes(this.id))
+            receive(data.pose, data.id);
         };
       }
       const send = () => {
         if (!live()) return;
         let pose = { ...this.read(), seq: ++this.seq, wave: this.wave };
         if (!validPose(pose)) return;
-        this.local?.postMessage({ id: this.id, pose });
+        this.local?.postMessage({
+          id: this.id,
+          pose,
+          members:
+            this.peers.size === CAPACITY - 1 ? [...this.peers.keys()] : null,
+        });
         if (Object.keys(room.getPeers()).length && !this.sending) {
           this.sending = true;
           action

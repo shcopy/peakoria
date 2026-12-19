@@ -83,6 +83,22 @@ export class MountainSound {
   bird(t,hz){
     const c=this.ctx,o=c.createOscillator(),a=c.createGain();o.frequency.setValueAtTime(hz,t);o.frequency.exponentialRampToValueAtTime(hz*1.33,t+.075);o.frequency.exponentialRampToValueAtTime(hz*.89,t+.15);a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(.023,t+.025);a.gain.exponentialRampToValueAtTime(.0001,t+.17);o.connect(a).connect(this.ambience);o.start(t);o.stop(t+.18);o.onended=()=>{o.disconnect();a.disconnect()};
   }
+  consume(type){
+    if(!this.enabled||this.ctx?.state!=="running")return;
+    const c=this.ctx;
+    for(let i=0;i<3;i++){
+      const t=c.currentTime+i*(type==="eat"?.16:.235),g=c.createGain();
+      let source;
+      if(type==="eat"){
+        source=c.createBufferSource();source.buffer=this.noise;
+        const f=c.createBiquadFilter();f.type="bandpass";f.frequency.value=1150+i*450;source.connect(f).connect(g)
+      }else{
+        source=c.createOscillator();source.frequency.setValueAtTime(290-i*30,t);source.frequency.exponentialRampToValueAtTime(590,t+.095);source.connect(g)
+      }
+      g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(type==="eat"?.19:.06,t+.017);g.gain.exponentialRampToValueAtTime(.0001,t+.125);
+      g.connect(this.fx);source.start(t);source.stop(t+.135)
+    }
+  }
   footstep(){
     if(!this.ctx||!this.enabled)return;
     const c=this.ctx,t=c.currentTime,src=c.createBufferSource(),f=c.createBiquadFilter(),a=c.createGain();src.buffer=this.noise;f.type='bandpass';f.frequency.value=280+Math.random()*120;f.Q.value=.8;a.gain.setValueAtTime(.15,t);a.gain.exponentialRampToValueAtTime(.0001,t+.11);src.connect(f).connect(a).connect(this.fx);src.start(t,Math.random()*2,.12);src.onended=()=>{src.disconnect();f.disconnect();a.disconnect()};

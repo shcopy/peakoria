@@ -619,8 +619,8 @@ body:has(#teamForm) #overlay {
   max-width: 100%;
   overflow: visible;
 }
-body:has(.welcome) #ui,
-body:has(#teamForm) #ui {
+body:has(.welcome:not(.hidden)) #ui,
+body:has(#overlay:not(.hidden) #teamForm) #ui {
   display: none;
 }
 .welcome .modal-top {
@@ -930,4 +930,134 @@ body:has(#roomstrip:not([hidden])) .map {
   .eyebrow {
     display: none;
   }
+}
+#quest {
+  border-top: 1px solid #ffffff29;
+  padding-top: 10px;
+  margin-top: 12px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+#quest span {
+  color: #ffda88;
+  font-size: 12px;
+  font-weight: 600;
+}
+#quest b {
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+#quest small {
+  color: #d4e6db;
+  font-size: 12px;
+  line-height: 1.5;
+}
+#timing,
+#supply {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+#timing {
+  width: min(218px, 53vw);
+  height: 12px;
+  bottom: calc(24% + 49px);
+  border: 2px solid #17332a;
+  background: linear-gradient(
+    to right,
+    #e6ac5b 30%,
+    #45b66c 30% 70%,
+    #e6ac5b 70%
+  );
+  border-radius: 10px;
+}
+#needle {
+  position: absolute;
+  width: 4px;
+  top: -6px;
+  bottom: -6px;
+  background: #fff;
+  box-shadow: 0 1px 4px #000;
+  border-radius: 3px;
+  transform: translateX(-50%);
+}
+#supply {
+  bottom: 18%;
+  padding: 12px 18px;
+  font-size: 14px;
+  text-align: center;
+  width: 220px;
+}
+#supplyMeter {
+  transition: none;
+}
+#ui button:disabled {
+  cursor: default;
+}
+#ui button:disabled:not(.active) {
+  opacity: 0.56;
+}
+#members {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#members div {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+@media (max-width: 750px), (pointer: coarse) {
+  #quest {
+    gap: 2px;
+    padding-top: 6px;
+    margin-top: 7px;
+    font-size: 12px;
+  }
+  #quest span,
+  #quest small {
+    font-size: 10px;
+  }
+  #timing {
+    bottom: calc(31% + 45px);
+  }
+  #supply {
+    bottom: 26%;
+    font-size: 12px;
+    width: 180px;
+  }
+  .actions button {
+    padding: 0 5px;
+    min-width: 44px;
+  }
+}
+@media (max-height: 530px) {
+  #quest small,
+  .mission .bar {
+    display: none;
+  }
+  #quest {
+    font-size: 10px;
+    margin-top: 4px;
+    padding-top: 4px;
+  }
+  #interactHint {
+    bottom: 22%;
+  }
+  #timing {
+    bottom: calc(22% + 44px);
+  }
+  #supply {
+    bottom: 18%;
+    padding: 7px;
+  }
+}
+.hud,
+.map,
+#labels {
+  transition: opacity 0.22s;
+}
+#ui:has(#supply:not([hidden])) :is(.hud, .map, #labels, #toast) {
+  opacity: 0 !important;
+}
+#interactHint:active {
+  transform: translateX(-50%) scale(0.96);
 }

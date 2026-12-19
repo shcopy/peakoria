@@ -78,3 +78,87 @@ test("all jackets have independently animated joints and feet at ground level", 
     assert.deepEqual(bounds(), before);
   }
 });
+
+import { replenish, tryTask, completed, stops } from "./adventure.js";
+import { CAPACITY } from "./online.js";
+import { Vector3 } from "three";
+test("eight-player protocol validates synchronized gestures", () => {
+  assert.equal(CAPACITY, 8);
+  const pose = {
+    name: "小山",
+    x: 2,
+    z: 85,
+    a: 0.1,
+    j: 0,
+    gait: 0,
+    color: 1,
+    win: false,
+    wave: 0,
+    seq: 1,
+  };
+  for (const type of ["drink", "eat"]) {
+    assert.ok(validPose({ ...pose, action: { type, progress: 0.5 } }));
+    for (const progress of [-1, 2, NaN, "1"])
+      assert.equal(validPose({ ...pose, action: { type, progress } }), false);
+  }
+  assert.equal(
+    validPose({ ...pose, action: { type: "unknown", progress: 0.5 } }),
+    false,
+  );
+});
+test("sip reaches lips, bite shrinks rice, and hands return to idle", () => {
+  const model = hiker();
+  const at = (name) => model.getObjectByName(name);
+  const pos = (name) => at(name).getWorldPosition(new Vector3());
+  const pose = (type, progress) =>
+    model.userData.animate(0.03, 0, 0, 0, { type, progress });
+  pose("drink", 0.5);
+  assert.ok(at("canteen").visible && !at("onigiri").visible);
+  assert.ok(pos("spout").distanceTo(pos("mouth")) < 0.001);
+  pose("eat", 0.41);
+  assert.ok(!at("canteen").visible && at("onigiri").visible);
+  assert.ok(pos("onigiri").distanceTo(pos("mouth")) < 0.13);
+  const before = at("onigiri").scale.x;
+  pose("eat", 0.61);
+  assert.ok(at("onigiri").scale.x < before);
+  model.userData.animate(0.03, 0, 0);
+  assert.ok(!at("canteen").visible && !at("onigiri").visible);
+});
+test("provisions restore the correct stat, never waste a full or empty supply", () => {
+  const s = { water: 100, st: 20, bottles: 2, meals: 1 };
+  assert.equal(replenish(s, "drink"), 0);
+  assert.equal(s.bottles, 2);
+  s.water = 83;
+  assert.equal(replenish(s, "drink"), 17);
+  assert.equal(s.bottles, 1);
+  assert.equal(replenish(s, "eat"), 38);
+  assert.equal(replenish(s, "eat"), 0);
+  assert.deepEqual(s, { water: 100, st: 58, bottles: 1, meals: 0 });
+});
+test("patrol timing, interruption, refill and delivery reward are sequential and one-time", () => {
+  const s = { elapsed: 0.67, task: 0, meals: 0, bottles: 0, st: 40 };
+  const press = () => tryTask(s, true, 0, true);
+  press();
+  assert.equal(s.task, 0);
+  s.elapsed = 0;
+  press();
+  assert.equal(completed(s), 1);
+  press();
+  tryTask(s, true, 1.9);
+  tryTask(s, false, 0.3);
+  assert.equal(s.fill, 0);
+  assert.equal(s.bottles, 0);
+  press();
+  tryTask(s, true, 2);
+  assert.equal(s.bottles, 2);
+  assert.equal(completed(s), 2);
+  press();
+  assert.equal(completed(s), 2);
+  assert.equal(s.task, 3);
+  press();
+  press();
+  assert.equal(s.task, stops.length);
+  assert.equal(completed(s), 3);
+  assert.equal(s.meals, 3);
+  assert.equal(s.st, 100);
+});

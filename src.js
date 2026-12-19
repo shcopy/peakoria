@@ -1,3 +1,12 @@
+import {
+  SUPPLIES,
+  replenish,
+  tryTask,
+  completed,
+  align,
+  stops,
+} from "./adventure.js";
+import { createTrail } from "./trail.js";
 import { hiker } from "./hiker.js";
 import { createTeam } from "./team-ui.js";
 import { fir, texture, woodland, ridges } from "./landscape.js";
@@ -444,12 +453,18 @@ for (let z of [132, 81, 17, -49, -116]) {
   pickups.push({ g, z, x, y, got: false });
 }
 const sound = new MountainSound($("soundBtn"));
+const trail = createTrail(scene, pathX, height, cube, mat);
+let action = null;
 let state = {
   x: pathX(160),
   z: 160,
   st: 100,
   water: 100,
   bottles: 3,
+  meals: 3,
+  task: 0,
+  fill: 0,
+  filling: false,
   coins: 0,
   collected: [],
   stage: 0,
@@ -519,6 +534,8 @@ const team = createTeam({
     a: Math.atan2(Math.sin(player.rotation.y), Math.cos(player.rotation.y)),
     win: state.win,
     gait: playing ? gait : 0,
+    action: action && { type: action.type, progress: action.progress },
+    cargo: state.task === 3,
   }),
   openModal: () => {
     show("team");
@@ -550,7 +567,11 @@ function show(kind) {
     c.innerHTML =
       '<h2>登山背包</h2><div class="inventory"><div>◈ 飲水<br><strong>' +
       state.bottles +
-      " 瓶</strong></div><div>✦ 山徑徽章<br><strong>" +
+      " 瓶</strong></div><div>🍙 飯糰<br><strong>" +
+      state.meals +
+      " 個</strong></div><div>巡山任務<br><strong>" +
+      completed(state) +
+      " / 3</strong></div><div>✦ 山徑徽章<br><strong>" +
       state.coins +
       " / 5</strong></div><div>⚡ 體力<br><strong>" +
       Math.round(state.st) +
@@ -560,7 +581,11 @@ function show(kind) {
     $("closeModal").onclick = resume;
   } else if (kind === "win") {
     c.innerHTML =
-      "<h2>登頂成功！</h2><p>你已抵達雲海之巔。<br>一路收集 " +
+      "<h2>登頂成功！</h2><p>巡山任務 " +
+      completed(state) +
+      " / 3" +
+      (state.task === 4 ? " · 解鎖山林守護者" : "") +
+      "<br>一路收集 " +
       state.coins +
       " 枚山徑徽章，花費 " +
       Math.round(state.elapsed) +
@@ -597,6 +622,10 @@ function start(use) {
           st: 100,
           water: 100,
           bottles: 3,
+          meals: 3,
+          task: 0,
+          fill: 0,
+          filling: false,
           coins: 0,
           collected: [],
           stage: 0,
@@ -605,6 +634,11 @@ function start(use) {
           camp: false,
           win: false,
         };
+  state.meals = use ? (saved?.meals ?? 3) : 3;
+  state.task = use ? (saved?.task ?? 0) : 0;
+  state.fill = 0;
+  state.filling = false;
+  finishAction();
   pickups.forEach((p, i) => {
     p.got =
       use && Array.isArray(state.collected) && state.collected.includes(p.z);
@@ -622,34 +656,75 @@ function start(use) {
   hud();
   tell("沿著山徑前往山頂！");
 }
-function drink() {
-  if (!playing) return;
-  if (state.bottles <= 0) {
-    tell("飲水已用完，前往高山營地補給");
-    return;
+
+function finishAction() {
+  action = null;
+  for (const id of ["waterBtn", "foodBtn", "waveBtn"]) $(id).disabled = false;
+  for (const id of ["waterBtn", "foodBtn"]) $(id).classList.remove("active");
+  $("supply").hidden = true;
+}
+function useSupply(type) {
+  if (!playing || action) return;
+  const { item, name } = SUPPLIES[type];
+  if (!state[item]) return tell(name + "已用完，前往高山營地補給");
+  if (jump > 0 || jumpVel > 0 || state.filling) return tell("請先站穩再補給");
+  const angle = player.rotation.y - 2.24 - yaw;
+  action = {
+    type,
+    progress: 0,
+    applied: false,
+    angle: Math.atan2(Math.sin(angle), Math.cos(angle)),
+  };
+  for (const id of ["waterBtn", "foodBtn", "waveBtn"]) $(id).disabled = true;
+  $(type === "eat" ? "foodBtn" : "waterBtn").classList.add("active");
+  $("supply").hidden = false;
+  $("supplyText").textContent = type === "eat" ? "吃海苔飯糰" : "喝水";
+  $("supplyMeter").style.width = "0%";
+  $("toast").style.opacity = 0;
+  drag = null;
+}
+function advanceAction(dt) {
+  const { type } = action,
+    def = SUPPLIES[type];
+  action.progress = Math.min(1, action.progress + dt / def.duration);
+  $("supplyMeter").style.width = action.progress * 100 + "%";
+  if (!action.applied && action.progress >= 0.42) {
+    action.applied = true;
+    const gain = replenish(state, type);
+    sound.consume(type);
+    $("supplyText").textContent = gain
+      ? def.label + " +" + Number(gain.toFixed(1))
+      : def.label + "已滿，未消耗" + def.name;
+    hud();
+    save();
   }
-  if (state.water >= 99) {
-    tell("水分已充足");
-    return;
-  }
-  sound.cue("rest");
-  state.bottles--;
-  state.water = Math.min(100, state.water + 42);
-  tell("補充水分 +42");
+  if (action.progress === 1) finishAction();
+}
+function taskMessage(msg) {
+  if (!msg) return;
+  tell(msg);
+  if (msg.includes("！") || msg.includes("已背起")) sound.cue("pickup");
   hud();
+  save();
 }
 function doJump() {
-  if (playing && jump <= 0.001 && state.st > 4) {
+  if (playing && !action && jump <= 0.001 && state.st > 4) {
     jumpVel = 5.5;
     state.st -= 4;
   }
 }
 function interact() {
-  if (!playing) return;
+  if (!playing || action) return;
+  if (trail.near(state)) {
+    stopAuto();
+    taskMessage(tryTask(state, true, 0, true));
+    return;
+  }
   if (Math.abs(state.z - campZ) < 9 && Math.abs(state.x - pathX(campZ)) < 12) {
     if (!state.camp) {
       state.camp = true;
       state.bottles += 2;
+      state.meals += 2;
     }
     state.st = 100;
     state.water = 100;
@@ -667,7 +742,9 @@ function interact() {
     } else tell("已解鎖雲海旅人成就！");
   } else tell("靠近山屋或山頂三角點即可互動");
 }
-$("waterBtn").onclick = drink;
+$("waterBtn").onclick = () => useSupply("drink");
+$("foodBtn").onclick = () => useSupply("eat");
+$("interactHint").onclick = interact;
 $("jumpBtn").onclick = doJump;
 $("useBtn").onclick = interact;
 $("runBtn").onclick = () => {
@@ -737,7 +814,8 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "KeyE") interact();
   if (e.code === "KeyB") show("bag");
   if (e.code === "KeyP") photo();
-  if (e.code === "KeyR") drink();
+  if (e.code === "KeyR") useSupply("drink");
+  if (e.code === "KeyF") useSupply("eat");
 });
 document.addEventListener("keyup", (e) => keys.delete(e.code));
 window.addEventListener("blur", () => {
@@ -746,7 +824,7 @@ window.addEventListener("blur", () => {
 });
 const cv = renderer.domElement;
 cv.addEventListener("pointerdown", (e) => {
-  if (!playing) return;
+  if (!playing || action) return;
   drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
   cv.setPointerCapture(e.pointerId);
 });
@@ -827,6 +905,22 @@ function drawMap() {
     c.arc(px(pathX(s.z)), py(s.z), 3.4, 0, 6.28);
     c.fill();
   }
+  const target = trail.points[state.task];
+  if (target) {
+    c.fillStyle = "#ffb52e";
+    c.strokeStyle = "#fff7ce";
+    c.lineWidth = 1.5;
+    c.beginPath();
+    const X = px(target.x),
+      Y = py(target.z);
+    c.moveTo(X, Y - 6);
+    c.lineTo(X + 5, Y);
+    c.lineTo(X, Y + 6);
+    c.lineTo(X - 5, Y);
+    c.closePath();
+    c.fill();
+    c.stroke();
+  }
   team.draw(c, px, py);
   c.beginPath();
   c.fillStyle = "#ffffff";
@@ -846,6 +940,18 @@ function hud() {
   $("distance").innerHTML =
     Math.max(0, Math.round(state.z + 145)) + "<span> m</span>";
   $("bottles").textContent = state.bottles;
+  $("meals").textContent = state.meals;
+  const goal = stops[state.task];
+  $("questCount").textContent = completed(state) + " / 3";
+  $("questName").textContent = goal ? goal.name : "✓ 山林守護者";
+  $("questDetail").textContent = goal
+    ? trail.near(state)
+      ? goal.goal
+      : (goal.z > state.z + 2 ? "回頭 " : "前方 ") +
+        Math.ceil(trail.distance(state)) +
+        " m · 找金色菱形"
+    : "巡山任務全數完成";
+
   $("stageNum").textContent =
     String(state.stage + 1).padStart(2, "0") + " / 06";
   $("objective").textContent = stages[state.stage].next;
@@ -889,6 +995,7 @@ function loop(now) {
     run = false;
   if (playing) {
     state.elapsed += dt;
+    if (action) advanceAction(dt);
     let dx =
         (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) -
         (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0) +
@@ -897,7 +1004,15 @@ function loop(now) {
         (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) -
         (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) +
         joy.y;
-    if (auto) {
+    if (
+      auto &&
+      trail.near(state) &&
+      Math.abs(stops[state.task].z - state.z) < 1.65
+    ) {
+      stopAuto();
+      tell("抵達任務點，按 E 或點擊互動");
+    }
+    if (auto && !action) {
       let targetX = pathX(state.z - 1.7);
       dx = clamp((targetX - state.x) * 0.7, -1, 1);
       dy = -1;
@@ -907,7 +1022,7 @@ function loop(now) {
         interact();
       }
     }
-    let mag = Math.hypot(dx, dy);
+    let mag = action ? 0 : Math.hypot(dx, dy);
     if (mag > 0.12) {
       moving = true;
       run =
@@ -934,7 +1049,8 @@ function loop(now) {
       player.rotation.y += diff * Math.min(1, dt * 13);
       state.st = clamp(state.st - (run ? 5.1 : 0.6) * dt, 0, 100);
       state.water = clamp(state.water - (run ? 0.65 : 0.23) * dt, 0, 100);
-    } else state.st = clamp(state.st + 7 * dt, 0, 100);
+    } else if (!action) state.st = clamp(state.st + 7 * dt, 0, 100);
+    if (state.filling) taskMessage(tryTask(state, trail.near(state), dt));
     state.best = Math.min(state.best, state.z);
     let next = stages.findLastIndex((s) => state.best <= s.z + 2);
     if (next > state.stage) {
@@ -985,16 +1101,33 @@ function loop(now) {
   player.position.set(state.x, y + jump, state.z);
   shadow.position.set(state.x, y + 0.11, state.z);
   gait = moving ? (run ? 2 : 1) : 0;
-  player.userData.animate(dt, gait, jump, team.wave());
+  player.userData.animate(
+    dt,
+    gait,
+    jump,
+    team.wave(),
+    action,
+    state.task === 3,
+  );
+  trail.update(state, t);
   for (const p of pickups) {
     p.g.rotation.y = t * 1.9;
     p.g.position.y = p.y + 0.68 + Math.sin(t * 3 + p.z) * 0.14;
   }
-  const camDist = innerWidth < 750 ? 5.7 : 6.1,
+  const focus = action
+    ? THREE.MathUtils.smoothstep(action.progress, 0, 0.32) *
+      (1 - THREE.MathUtils.smoothstep(action.progress, 0.72, 1))
+    : 0;
+  const angle = yaw + (action?.angle ?? 0) * focus;
+  const camDist = lerp(
+      innerWidth < 750 ? 5.7 : 6.1,
+      innerWidth < 750 ? 2.42 : 2.05,
+      focus,
+    ),
     offset = new THREE.Vector3(
-      Math.sin(yaw) * camDist,
-      1.8 + pitch * camDist,
-      Math.cos(yaw) * camDist,
+      Math.sin(angle) * camDist,
+      lerp(1.8 + pitch * camDist, 1.64, focus),
+      Math.cos(angle) * camDist,
     );
   let target = player.position.clone().add(offset);
   target.y = Math.max(target.y, height(target.x, target.z) + 1.5);
@@ -1003,9 +1136,9 @@ function loop(now) {
     viewInit = true;
   } else camera.position.lerp(target, 1 - Math.pow(0.0003, dt));
   camera.lookAt(
-    player.position.x - Math.sin(yaw) * 3.5,
-    player.position.y + 2.05,
-    player.position.z - Math.cos(yaw) * 3.5,
+    player.position.x - Math.sin(angle) * 3.5 * (1 - focus),
+    player.position.y + lerp(2.05, 1.48, focus),
+    player.position.z - Math.cos(angle) * 3.5 * (1 - focus),
   );
   sun.position.set(state.x - 25, y + 45, state.z + 26);
   sun.target.position.set(state.x, y, state.z);
@@ -1048,6 +1181,15 @@ function loop(now) {
       : Math.hypot(state.x - summitX, state.z - summitZ) < 7
         ? "E · 登頂紀念"
         : "";
+  const near = trail.near(state);
+  if (near)
+    hint = state.filling
+      ? "正在取水 " + Math.min(100, Math.floor(state.fill * 50)) + "%"
+      : "E · " + stops[state.task].verb;
+  if (action) hint = "";
+  $("timing").hidden = !(playing && near && state.task === 0 && !action);
+  if (!$("timing").hidden)
+    $("needle").style.left = align(state.elapsed) * 100 + "%";
   $("interactHint").textContent = hint;
   $("interactHint").style.display = hint && playing ? "block" : "none";
   if (toastT > 0) {

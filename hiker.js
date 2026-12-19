@@ -68,6 +68,115 @@ const skin = "#d49570",
   belt = "#233e3a",
   leather = "#805537",
   cream = "#e5c997";
+// Solve the two bones in torso space. Keep the elbow outside the jacket.
+function reach(arm, elbow, grip, blend) {
+  const down = new T.Vector3(0, -1, 0);
+  const axis = grip.clone().sub(arm.position);
+  const d = T.MathUtils.clamp(axis.length(), 0.05, 0.6139);
+  axis.normalize();
+  const side = new T.Vector3(-0.55, -1, -0.57);
+  side.addScaledVector(axis, -side.dot(axis)).normalize();
+  const along = (d * d + 0.304 ** 2 - 0.31 ** 2) / (2 * d);
+  const bend = axis
+    .clone()
+    .multiplyScalar(along)
+    .addScaledVector(side, Math.sqrt(Math.max(0, 0.304 ** 2 - along ** 2)));
+  const upper = new T.Quaternion().setFromUnitVectors(
+    down,
+    bend.clone().normalize(),
+  );
+  const lower = new T.Quaternion().setFromUnitVectors(
+    down,
+    axis.multiplyScalar(d).sub(bend).normalize(),
+  );
+  arm.quaternion.slerp(upper, blend);
+  elbow.quaternion.slerp(upper.invert().multiply(lower), blend);
+}
+function provisions(torso, head, { arm, elbow }, spare) {
+  const bottle = joint(torso, 0, 0, 0),
+    rice = joint(torso, 0, 0, 0);
+  bottle.name = "canteen";
+  rice.name = "onigiri";
+  bottle.visible = rice.visible = false;
+  tube(bottle, "#178da0", 0, -0.025, 0, 0.061, 0.062, 0.218);
+  tube(bottle, "#d8ebed", 0, -0.127, 0, 0.062, 0.061, 0.025);
+  tube(bottle, "#86d5dc", 0, 0.092, 0, 0.034, 0.061, 0.036);
+  tube(bottle, cord, 0, 0.121, 0, 0.039, 0.039, 0.027);
+  tube(bottle, "#eef5e1", 0, 0.145, 0, 0.023, 0.023, 0.022);
+  // Fingers curve around the outside of the canteen, clear of the sleeve.
+  oval(bottle, skin, -0.055, -0.016, 0.002, 0.026, 0.054, 0.038);
+  for (let i = 0; i < 4; i++)
+    oval(bottle, skin, -0.035, 0.017 - i * 0.021, -0.045, 0.037, 0.013, 0.018);
+  const grain = "#fff4d4";
+  box(rice, grain, 0, 0.015, 0, 0.174, 0.118, 0.109, 0.039);
+  oval(rice, grain, 0, 0.057, 0, 0.068, 0.065, 0.053);
+  box(rice, "#193d34", 0, -0.012, 0, 0.081, 0.084, 0.114, 0.009);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++)
+      oval(
+        rice,
+        "#c49d56",
+        s * (0.017 + i * 0.014),
+        0.085 - i * 0.012,
+        -0.051,
+        0.005,
+        0.003,
+        0.004,
+      );
+  }
+  const lips = oval(head, "#8a4834", 0, 0.012, -0.157, 0.029, 0.005, 0.006);
+  const bitePoint = joint(head, 0, 0.012, -0.167);
+  bitePoint.name = "mouth";
+  joint(bottle, 0, 0.156, 0).name = "spout";
+  return (action) => {
+    const p = action?.progress ?? 0,
+      drink = action?.type === "drink";
+    const smooth = (lo, hi) => T.MathUtils.smoothstep(p, lo, hi);
+    const raised = smooth(0.08, 0.37) * (1 - smooth(0.66, 0.93));
+    const hold = smooth(0, 0.12) * (1 - smooth(0.86, 1));
+    const sip = smooth(0.34, 0.47) * (1 - smooth(0.59, 0.7));
+    const chew = smooth(0.4, 0.48) * (1 - smooth(0.72, 0.83));
+    const lift = drink ? raised : raised * (1 - 0.48 * smooth(0.43, 0.52));
+    const nod = Math.sin(p * 70);
+    head.rotation.x = drink
+      ? 0.12 * raised + 0.23 * sip + 0.023 * sip * nod
+      : -0.165 * raised + 0.044 * chew * nod;
+    head.rotation.y = 0.15 * raised;
+    lips.scale.y = 0.005 + (drink ? 0.006 * raised : 0.012 * chew * (1 + nod));
+    torso.rotation.y += hold * 0.18;
+    bottle.visible = drink && hold > 0.01;
+    rice.visible = !drink && hold > 0.01;
+    spare.forEach((o) => (o.visible = !bottle.visible));
+    if (!hold) return;
+    const prop = drink ? bottle : rice;
+    const scale =
+      smooth(0.06, 0.15) *
+      (1 - smooth(0.85, 0.94)) *
+      (drink ? 1 : 1 - 0.35 * smooth(0.44, 0.53));
+    prop.scale.setScalar(scale);
+    prop.rotation.set(
+      drink ? lift * 1.33 + sip * 0.61 : lift * 0.46,
+      0,
+      -0.29 * lift,
+    );
+    const mouth = bitePoint.position
+      .clone()
+      .applyQuaternion(head.quaternion)
+      .add(head.position);
+    const contact = new T.Vector3(0, drink ? 0.156 : 0.114, drink ? 0 : 0.026)
+      .multiplyScalar(scale)
+      .applyQuaternion(prop.quaternion);
+    const grip = new T.Vector3(-0.405, 0.15, -0.07).lerp(
+      mouth.sub(contact),
+      lift,
+    );
+    grip.z -= 0.12 * Math.sin(Math.PI * lift);
+    grip.x -= 0.11 * Math.sin(Math.PI * lift);
+    prop.position.copy(grip);
+    reach(arm, elbow, grip, hold);
+  };
+}
+
 export function hiker(color = 0) {
   const root = new T.Group(),
     hip = joint(root, 0, 0.95, 0),
@@ -142,6 +251,7 @@ export function hiker(color = 0) {
     }
     arms.push({ arm, elbow, s });
   }
+  const spare = [];
   const pack = joint(torso, 0, 0.344, 0.245);
   box(pack, "#164643", 0, 0, 0, 0.441, 0.554, 0.261, 0.074);
   box(pack, "#28655b", 0, -0.016, 0.125, 0.331, 0.342, 0.117, 0.045);
@@ -175,14 +285,40 @@ export function hiker(color = 0) {
       0.034,
       0.01,
     ).rotation.z = Math.PI / 2;
-    tube(pack, "#92aeb3", s * 0.236, -0.04, 0.036, 0.049, 0.049, 0.222);
-    tube(pack, cord, s * 0.236, 0.087, 0.036, 0.037, 0.037, 0.036);
+    const flask = tube(
+      pack,
+      "#178da0",
+      s * 0.236,
+      -0.04,
+      0.036,
+      0.049,
+      0.049,
+      0.222,
+    );
+    const cap = tube(pack, cord, s * 0.236, 0.087, 0.036, 0.037, 0.037, 0.036);
+    if (s === -1) spare.push(flask, cap);
     box(pack, "#235449", s * 0.222, -0.109, 0.04, 0.133, 0.151, 0.143, 0.037);
   }
+  const cargo = joint(pack, 0, 0.366, 0.03);
+  cargo.visible = false;
+  box(cargo, leather, 0, 0, 0, 0.37, 0.19, 0.22);
+  for (const s of [-1, 1])
+    box(cargo, coat, s * 0.136, 0, 0, 0.032, 0.198, 0.23);
+  box(cargo, cream, 0, 0, 0.114, 0.12, 0.038, 0.01);
+  box(cargo, cream, 0, 0, 0.114, 0.038, 0.12, 0.01);
+  const gesture = provisions(torso, head, arms[0], spare);
   let phase = 0,
     walk = 0;
   root.userData.color = color;
-  root.userData.animate = (dt, gait, jump, wave = 0) => {
+  root.userData.animate = (
+    dt,
+    gait,
+    jump,
+    wave = 0,
+    action = null,
+    carrying = false,
+  ) => {
+    cargo.visible = carrying;
     walk = T.MathUtils.damp(walk, gait ? 1 : 0, 12, dt);
     phase += dt * (gait === 2 ? 12 : 8) * walk;
     const stride = Math.sin(phase) * walk;
@@ -197,14 +333,16 @@ export function hiker(color = 0) {
       thigh.rotation.x = step * 0.47 + lift * 0.26 + jump * 0.23;
       shin.rotation.x = -lift * 0.84 - jump * 0.44;
       foot.rotation.x = -thigh.rotation.x - shin.rotation.x * 0.73;
-      arm.rotation.x = -step * 0.34 - 0.07;
-      elbow.rotation.x = 0.35 + walk * 0.18;
+      arm.rotation.set(-step * 0.34 - 0.07, 0, s * 0.112);
+      elbow.rotation.set(0.35 + walk * 0.18, 0, 0);
       if (s === -1)
-        arm.rotation.z = wave > 0 ? -2.45 + 0.28 * Math.sin(wave * 14) : -0.11;
+        arm.rotation.z =
+          wave > 0 && !action ? -2.45 + 0.28 * Math.sin(wave * 14) : -0.11;
       if (elbow.userData.pole)
         elbow.userData.pole.rotation.x =
           -elbow.rotation.x - arm.rotation.x + 0.12 + step * 0.24;
     }
+    gesture(action);
   };
   root.traverse((o) => {
     if (o.isMesh) o.userData.hikerPart = true;

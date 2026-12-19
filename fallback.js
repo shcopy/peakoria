@@ -329,6 +329,7 @@ export function createCanvasRenderer(read) {
       ]);
     }
     for (const model of [player, ...team.models()]) {
+      if (!model.visible) continue;
       const p = project(...model.position.toArray());
       if (!p || p[2] < 1 || p[2] > 42) continue;
       const parts = [];

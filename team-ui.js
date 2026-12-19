@@ -1,0 +1,296 @@
+import {
+  Party,
+  makeCode,
+  cleanCode,
+  displayCode,
+  validCode,
+  cleanName,
+} from "./online.js";
+import { hiker, colors } from "./hiker.js";
+import * as T from "three";
+const $ = (id) => document.getElementById(id);
+const invited = () =>
+  cleanCode(new URLSearchParams(location.hash.slice(1)).get("room") || "");
+const niceLink = (code) =>
+  location.origin + location.pathname + "#room=" + code;
+export function createTeam({
+  scene,
+  camera,
+  height,
+  getPose,
+  setPlayer,
+  tell,
+  openModal,
+  back,
+  play,
+  hasSave,
+  exitParty,
+}) {
+  let nickname = "山友" + (Math.floor(Math.random() * 900) + 100),
+    color = 0,
+    waveEnd = 0,
+    liveStatus = "",
+    remote = new Map();
+  try {
+    nickname = cleanName(localStorage.getItem("peakoria-nick")) || nickname;
+  } catch {}
+  const party = new Party({
+    read: () => ({ ...getPose(), name: nickname, color }),
+    arrive(id, p, wave) {
+      let member = remote.get(id);
+      if (!member) {
+        const label = document.createElement("span");
+        label.className = "nameplate";
+        $("labels").appendChild(label);
+        const model = hiker(p.color);
+        scene.add(model);
+        member = {
+          model,
+          label,
+          x: p.x,
+          z: p.z,
+          j: p.j,
+          wave: 0,
+          win: false,
+          angle: p.a,
+        };
+        remote.set(id, member);
+        tell(p.name + " 加入隊伍");
+      }
+      if (wave) {
+        member.wave = performance.now() + 1900;
+        tell(p.name + " 向大家揮手！");
+      }
+      if (!member.win && p.win) tell(p.name + " 已登頂！");
+      member.win = p.win;
+      member.label.textContent =
+        (p.win ? "⚑ " : wave || member.wave > performance.now() ? "👋 " : "") +
+        p.name;
+      member.label.style.borderColor = colors[p.color];
+    },
+    depart(id) {
+      const m = remote.get(id);
+      if (m) {
+        scene.remove(m.model);
+        m.label.remove();
+        remote.delete(id);
+      }
+    },
+    status(text) {
+      liveStatus = text;
+      refresh();
+    },
+  });
+  function refresh() {
+    $("teamBtn").textContent = party.code
+      ? "隊伍 " + (1 + remote.size) + "/4"
+      : "揪團";
+    $("teamBtn").classList.toggle("active", !!party.code);
+    $("waveBtn").hidden = !party.code;
+    $("roomstrip").hidden = !party.code;
+    $("roomstrip").textContent = liveStatus;
+    if ($("peerStatus")) $("peerStatus").textContent = liveStatus;
+    if ($("members")) {
+      const list = $("members");
+      list.replaceChildren();
+      for (const [name, k, done] of [
+        [nickname + "（你）", color, getPose().win],
+        ...[...party.peers.values()].map((p) => [p.name, p.color, p.win]),
+      ]) {
+        const row = document.createElement("div");
+        row.textContent = name + (done ? " · 已登頂" : "");
+        row.style.borderLeft = "4px solid " + colors[k];
+        list.appendChild(row);
+      }
+    }
+  }
+  function showParty() {
+    const c = openModal();
+    if (party.code) {
+      c.innerHTML =
+        '<h2>登山小隊</h2><div id="peerStatus"></div><span class="roomCode">' +
+        displayCode(party.code) +
+        '</span><button id="shareLink" class="secondary">複製邀請連結</button><input id="manualLink" aria-label="邀請連結" readonly hidden><div id="members"></div><button class="primary" id="teamBack">回到山徑</button><button class="plain" id="leaveRoom">離開隊伍</button>';
+      $("teamBack").onclick = back;
+      $("leaveRoom").onclick = () => {
+        leave();
+        exitParty();
+      };
+      $("shareLink").onclick = async (e) => {
+        const url = niceLink(party.code),
+          button = e.currentTarget;
+        try {
+          await navigator.clipboard.writeText(url);
+          button.textContent = "邀請連結已複製";
+        } catch {
+          const input = $("manualLink");
+          if (input) {
+            input.hidden = false;
+            input.value = url;
+            input.select();
+          }
+        }
+      };
+      refresh();
+      return;
+    }
+    c.innerHTML =
+      '<h2>多人登山</h2><p>最多 4 人，分享房號或連結就能一起出發。</p><form id="teamForm"><label>暱稱<input required maxlength="12" autocomplete="off" id="nick"></label><fieldset><legend>外套顏色</legend><div class="swatches">' +
+      colors
+        .map(
+          (v, i) =>
+            '<button type="button" aria-label="' +
+            ["琥珀橘", "湖水藍", "楓葉紅", "紫羅蘭", "苔蘚綠"][i] +
+            '" data-color="' +
+            i +
+            '" style="background:' +
+            v +
+            '"></button>',
+        )
+        .join("") +
+      '</div></fieldset><label>好友房號<input id="roomInput" maxlength="16" placeholder="輸入 12 碼，或建立新房間" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div id="teamError" role="alert"></div><button class="primary" id="joinParty" type="submit">加入房間</button><button class="secondary" id="newParty" type="button">建立新房間</button></form><p class="notice">使用公開 Nostr 中繼站協助配對。WebRTC 直連時隊友可能得知你的 IP，請只邀請信任的朋友。</p><button class="plain" id="teamBack">返回</button>';
+    $("nick").value = nickname;
+    if (validCode(invited())) $("roomInput").value = displayCode(invited());
+    const swatches = [...c.querySelectorAll("[data-color]")];
+    let choice = color;
+    const pick = (i) => {
+      choice = i;
+      swatches.forEach((el, k) =>
+        el.setAttribute("aria-pressed", String(k === i)),
+      );
+    };
+    swatches.forEach((el, k) => (el.onclick = () => pick(k)));
+    pick(choice);
+    const enable = () => {
+      const yes = !!$("roomInput").value.trim();
+      $("joinParty").disabled = !yes;
+      $("newParty").className = yes ? "secondary" : "primary";
+      $("joinParty").className = yes ? "primary" : "secondary";
+    };
+    $("roomInput").oninput = enable;
+    enable();
+    $("teamBack").onclick = () => {
+      if (!party.code && location.hash.startsWith("#room="))
+        history.replaceState(null, "", location.pathname);
+      back();
+    };
+    $("newParty").onclick = () => connect(makeCode());
+    $("teamForm").onsubmit = (e) => {
+      e.preventDefault();
+      connect(cleanCode($("roomInput").value));
+    };
+    async function connect(code) {
+      const name = cleanName($("nick").value);
+      if (!name || !validCode(code)) {
+        $("teamError").textContent = !name
+          ? "請輸入暱稱"
+          : "請確認 12 碼房號，不含 I、O、0 或 1";
+        return;
+      }
+      nickname = name;
+      color = choice;
+      setPlayer(color);
+      try {
+        localStorage.setItem("peakoria-nick", nickname);
+      } catch {}
+      play();
+      liveStatus = "連線中…";
+      party.join(code).catch(() => {
+        leave();
+        exitParty();
+        showParty();
+        $("teamError").textContent = "連線失敗，請使用支援 WebRTC 的瀏覽器重試";
+      });
+      history.replaceState(null, "", niceLink(code));
+      refresh();
+      showParty();
+    }
+  }
+  function leave() {
+    waveEnd = 0;
+    party.leave();
+    liveStatus = "";
+    refresh();
+    if (location.hash.startsWith("#room="))
+      history.replaceState(null, "", location.pathname);
+  }
+  function startMenu(c) {
+    c.innerHTML =
+      '<div class="wordmark"><i></i> P E A K O R I A <i></i></div><h1>峰境物語</h1><p>穿過霧林，和夥伴一起走上雲海之巔。</p><div class="startActions"><button class="primary" id="multiStart">多人登山</button><button class="secondary" id="begin">單人登山</button></div>' +
+      (hasSave()
+        ? '<button class="plain" id="resumeSaved">繼續上次旅程</button>'
+        : "");
+    $("begin").onclick = () => play(false);
+    $("multiStart").onclick = showParty;
+    if ($("resumeSaved")) $("resumeSaved").onclick = () => play(true);
+  }
+  const head = new T.Vector3();
+  function frame(dt) {
+    if (!party.code) return;
+    const own = getPose(),
+      now = performance.now();
+    const sorted = [...remote.keys(), party.id].sort();
+    for (const [id, m] of remote) {
+      const p = party.peers.get(id);
+      if (!p) continue;
+      const near = Math.hypot(own.x - p.x, own.z - p.z) < 1.1;
+      const offset = near
+        ? (sorted.indexOf(id) - sorted.indexOf(party.id)) * 0.8
+        : 0;
+      const k = 1 - Math.exp(-dt * 12);
+      m.x += (p.x + offset - m.x) * k;
+      m.z += (p.z - m.z) * k;
+      m.j += (p.j - m.j) * k;
+      m.angle +=
+        Math.atan2(Math.sin(p.a - m.angle), Math.cos(p.a - m.angle)) * k;
+      m.model.rotation.y = m.angle;
+      m.model.position.set(m.x, height(m.x, m.z) + m.j, m.z);
+      m.model.userData.animate(dt, p.gait, m.j, (m.wave - now) / 1000);
+      head.copy(m.model.position);
+      head.y += 2.25;
+      head.project(camera);
+      m.label.hidden =
+        head.z < 0 ||
+        head.z > 1 ||
+        Math.abs(head.x) > 1 ||
+        Math.abs(head.y) > 1 ||
+        Math.hypot(m.x - own.x, m.z - own.z) > 42;
+      m.label.style.left = (head.x + 1) * 50 + "%";
+      m.label.style.top = (1 - head.y) * 50 + "%";
+    }
+  }
+  $("teamBtn").onclick = showParty;
+  $("waveBtn").onclick = () => {
+    waveEnd = performance.now() + 1900;
+    party.signal();
+    tell("已向隊友揮手");
+  };
+  window.addEventListener("pagehide", () => {
+    if (party.code) {
+      party.leave();
+      refresh();
+      exitParty();
+    }
+  });
+  return {
+    models: () => [...remote.values()].map((m) => m.model),
+    frame,
+    showParty,
+    startMenu,
+    party,
+    leave,
+    invited: () => validCode(invited()),
+    wave: () => Math.max(0, (waveEnd - performance.now()) / 1000),
+    draw(c, px, py) {
+      for (const p of party.peers.values()) {
+        c.beginPath();
+        c.fillStyle = colors[p.color];
+        c.arc(px(p.x), py(p.z), 4.5, 0, Math.PI * 2);
+        c.fill();
+        c.lineWidth = 1.4;
+        c.strokeStyle = "#fff";
+        c.stroke();
+      }
+    },
+  };
+}

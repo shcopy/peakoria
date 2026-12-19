@@ -1,94 +1,1081 @@
-import * as THREE from 'three';
-import './style.css';
-import {MountainSound} from './sound.js';
-const $=id=>document.getElementById(id), clamp=THREE.MathUtils.clamp, lerp=THREE.MathUtils.lerp;
-let seed=73; const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
-const scene=new THREE.Scene(), sky=new THREE.Color('#a8d8e0');scene.background=sky;scene.fog=new THREE.FogExp2(0xb9d8d4,.0048);
-let renderer;try{renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});}catch(e){renderer=softwareRenderer();console.info('WebGL unavailable: using projected 3D canvas renderer')}
-renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;$('game').appendChild(renderer.domElement);
-const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.1,1000);
-const hemi=new THREE.HemisphereLight(0xdff5fa,0x52644b,2.0);scene.add(hemi);const sun=new THREE.DirectionalLight(0xffe5b4,2.6);sun.position.set(-65,130,60);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-32;sun.shadow.camera.right=32;sun.shadow.camera.top=32;sun.shadow.camera.bottom=-32;sun.shadow.camera.far=240;sun.shadow.bias=-.0003;scene.add(sun,sun.target);
-const pathX=z=>Math.sin((160-z)*.028)*17+Math.sin((160-z)*.061)*5;
-const base=z=>Math.max(0, (160-z)*.19)+2*Math.sin((160-z)*.033);
-function height(x,z){let d=Math.abs(x-pathX(z));const hills=(Math.sin(x*.072+z*.026)*6+Math.cos(z*.043-x*.038)*5+Math.sin(x*.14+z*.12)*1.1);return base(z)+Math.min(1,Math.max(0,(d-4)/22))*hills+Math.max(0,d-28)*.12}
-const mat=(c,opts={})=>new THREE.MeshStandardMaterial({color:c,roughness:1,flatShading:true,...opts});
-function mesh(g,m,x=0,y=0,z=0,parent=scene,cast=true){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=cast;o.receiveShadow=true;parent.add(o);return o}
-const soil=mat(0x527b54,{vertexColors:true});const ground=new THREE.PlaneGeometry(230,420,140,240);ground.rotateX(-Math.PI/2);ground.translate(0,0,-20);const pos=ground.attributes.position;const colors=[];const green=new THREE.Color(),palette=['#507c4c','#5a8851','#648e56','#72965a','#47764f'];for(let i=0;i<pos.count;i++){let x=pos.getX(i),z=pos.getZ(i);pos.setY(i,height(x,z));green.set(palette[Math.floor(rand()*palette.length)]);colors.push(green.r,green.g,green.b)}ground.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));ground.computeVertexNormals();soil.color.set(0xffffff);mesh(ground,soil,0,0,0,scene,false);
-const routeV=[],routeI=[];for(let i=0;i<=680;i++){const z=180-i*.5,x=pathX(z),w=2.3+Math.sin(z*.1)*.25;for(let side of [-1,1])routeV.push(x+side*w,height(x+side*w,z)+.07,z);if(i<680){const a=i*2;routeI.push(a,a+1,a+2,a+1,a+3,a+2)}}const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.Float32BufferAttribute(routeV,3));pg.setIndex(routeI);pg.computeVertexNormals();mesh(pg,mat(0xb6a176,{side:THREE.DoubleSide}),0,0,0,scene,false);
-const tmp=new THREE.Object3D();
-function instances(geo,material,data){const im=new THREE.InstancedMesh(geo,material,data.length);data.forEach((v,i)=>{tmp.position.set(v[0],v[1],v[2]);tmp.scale.set(v[3],v[4],v[5]);tmp.rotation.set(0,v[6]||0,0);tmp.updateMatrix();im.setMatrixAt(i,tmp.matrix);if(v[7])im.setColorAt(i,new THREE.Color(v[7]))});im.castShadow=true;im.receiveShadow=true;scene.add(im);return im}
-const trunks=[],leaves=[],leaves2=[],rocks=[],grasses=[],flowers=[];
-for(let i=0;i<1150;i++){const z=177-rand()*350,x=(rand()-.5)*186;let d=Math.abs(x-pathX(z));if(d<5|| (z<-139&&d<14))continue;let y=height(x,z),s=.55+rand()*1.65;trunks.push([x,y+s*1.25,z,.22*s,2.5*s,.22*s,0]);leaves.push([x,y+2.8*s,z,1.55*s,3.1*s,1.55*s,rand()*6.28,['#325a40','#376d49','#467a4b'][i%3]]);leaves2.push([x,y+4.05*s,z,1.13*s,2.65*s,1.13*s,rand()*6.28,['#477a50','#507d47','#3c6845'][i%3]])}
-for(let i=0;i<600;i++){let z=175-rand()*340,x=pathX(z)+(rand()<.5?-1:1)*(2.85+rand()*25),y=height(x,z),s=.13+rand()*.85;rocks.push([x,y+s*.25,z,s*1.6,s*.8,s*1.15,rand()*6.28,['#819087','#a2a59a','#65796d'][i%3]]);if(i%2===0)flowers.push([x,y+.2,z,.16,.34,.16,0,['#efe5af','#d9a6bc','#e9bb67'][i%3]]);grasses.push([x,y+.28,z,.24,.6,.24,rand()*6.28])}
-instances(new THREE.CylinderGeometry(1,1,1,5),mat(0x756044),trunks);instances(new THREE.ConeGeometry(1,1,7),mat(0xffffff),leaves);instances(new THREE.ConeGeometry(1,1,7),mat(0xffffff),leaves2);instances(new THREE.DodecahedronGeometry(1,0),mat(0xffffff),rocks);instances(new THREE.ConeGeometry(1,1,4),mat(0x7a9d59),grasses);instances(new THREE.IcosahedronGeometry(1,0),mat(0xffffff),flowers);
-const mountains=[[-115,-165,65,105],[-145,-275,100,155],[-58,-275,91,125],[48,-290,100,154],[155,-240,125,167],[192,-105,65,105],[-184,-42,75,92],[96,-185,65,116],[-80,-215,72,113]];
-for(let i=0;i<mountains.length;i++){let [x,z,r,h]=mountains[i];mesh(new THREE.ConeGeometry(r,h,7),mat([0x759b96,0x819fac,0x739c98][i%3]),x,h*.36,z,scene,false);if(i%2)mesh(new THREE.ConeGeometry(r*.30,h*.30,7),mat(0xe6eee4),x,h*.71,z,scene,false)}
-const cloudMat=new THREE.MeshBasicMaterial({color:0xf0f5e9,transparent:true,opacity:.67,depthWrite:false});const clouds=[];
-for(let i=0;i<24;i++){const g=new THREE.Group();g.position.set((rand()-.5)*360,75+rand()*30,-220+rand()*110);for(let j=0;j<5;j++){const c=mesh(new THREE.SphereGeometry(1,10,6),cloudMat,j*5,rand()*2,rand()*3,g,false);c.scale.set(7+rand()*5,2+rand()*3,5+rand()*2)}scene.add(g);clouds.push(g)}
-const white=mat(0xefedda),wood=mat(0x9a673d),darkWood=mat(0x534631),gold=mat(0xe4b761),roof=mat(0x526d56);
-const cube=(w,h,d,m,x,y,z,p=scene)=>mesh(new THREE.BoxGeometry(w,h,d),m,x,y,z,p);
-function sign(z,label){const x=pathX(z)+3.1,y=height(x,z);cube(.22,2.1,.22,darkWood,x,y+1.05,z);cube(1.8,.65,.12,wood,x,y+1.85,z);const c=document.createElement('canvas');c.width=256;c.height=96;const ctx=c.getContext('2d');ctx.fillStyle='#8b633f';ctx.fillRect(0,0,256,96);ctx.font='bold 31px sans-serif';ctx.fillStyle='#fff4c9';ctx.textAlign='center';ctx.fillText(label,128,40);ctx.font='bold 23px sans-serif';ctx.fillText('▲',128,75);const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;mesh(new THREE.PlaneGeometry(1.7,.61),new THREE.MeshBasicMaterial({map:tex}),x,y+1.85,z+.071)}
-const stages=[{z:160,name:'登山口',next:'前往迷霧森林',desc:'沿著山徑與黃色路標前進。'},{z:104,name:'迷霧森林',next:'穿越瀑布峽谷',desc:'注意視野，跟隨山徑。'},{z:47,name:'瀑布峽谷',next:'挑戰絕壁山徑',desc:'穿越木橋，向前探索。'},{z:-12,name:'絕壁山徑',next:'前往高山營地',desc:'坡度提高，記得補充體力。'},{z:-80,name:'高山營地',next:'登上雲海之巔',desc:'按 E 使用營地補給。'},{z:-145,name:'雲海之巔',next:'抵達山頂！',desc:'與三角點互動完成登頂。'}];
-stages.forEach(s=>sign(s.z,s.name));for(let z=150;z>-145;z-=16){let x=pathX(z)+2.65,y=height(x,z);cube(.13,1.1,.13,darkWood,x,y+.55,z);cube(.25,.3,.25,gold,x,y+1.15,z)}
-function cabin(z,x){let y=height(x,z);cube(6,3.1,5,wood,x,y+1.55,z);const r=mesh(new THREE.ConeGeometry(4.6,2.1,4),roof,x,y+4,z);r.rotation.y=Math.PI/4;cube(1.15,2.1,.12,darkWood,x,y+1.05,z+2.56);for(let dx of [-1.9,1.9])cube(1.1,1,.15,mat(0xffe5a4,{emissive:0xa6722f,emissiveIntensity:.3}),x+dx,y+1.7,z+2.56)}
-cabin(164,pathX(164)-7);cabin(-83,pathX(-83)-7);
-const campZ=-80,campX=pathX(campZ)+5,campY=height(campX,campZ);
-mesh(new THREE.ConeGeometry(1.9,2.5,3),mat(0xe1a74d),campX,campY+1.2,campZ);for(let a=0;a<6.28;a+=.78)mesh(new THREE.DodecahedronGeometry(.25,0),mat(0x8a8c7f),campX+Math.cos(a)*.8,campY+.2,campZ+3+Math.sin(a)*.8);const fire=mesh(new THREE.ConeGeometry(.52,1.1,6),mat(0xffa338,{emissive:0xff761d,emissiveIntensity:1}),campX,campY+.65,campZ+3);
-for(let z=54;z>=39;z-=.55){const x=pathX(z),y=height(x,z)+.24;cube(4.65,.16,.51,wood,x,y,z);if(Math.round(z*10)%11===0){for(let side of [-1,1])cube(.16,1.1,.16,darkWood,x+side*2.25,y+.6,z)}}
-const wx=pathX(48)-8,wz=48,wy=height(wx,wz);mesh(new THREE.BoxGeometry(3.2,11,.55),mat(0x7ac9e5,{transparent:true,opacity:.75,emissive:0x457d9b,emissiveIntensity:.18}),wx,wy+4,wz);const pool=mesh(new THREE.CylinderGeometry(5.5,5.5,.15,24),mat(0x57a6bd,{roughness:.22}),wx,wy+.4,wz+2,scene,false);pool.scale.z=.65;
-const summitZ=-145,summitX=pathX(summitZ),summitY=height(summitX,summitZ);mesh(new THREE.CylinderGeometry(1.3,1.7,.45,8),mat(0x9da9a1),summitX,summitY+.2,summitZ);mesh(new THREE.ConeGeometry(.7,1.7,4),white,summitX,summitY+1.2,summitZ);cube(.1,4,.1,darkWood,summitX+2,summitY+2,summitZ);cube(1.65,1,.08,mat(0xe0ac55),summitX+2.8,summitY+3.4,summitZ);
-const player=new THREE.Group();scene.add(player);const body=new THREE.Group();player.add(body);const jacket=mat(0xd99b45),pants=mat(0x354f5b),skin=mat(0xf0c49b),boot=mat(0x3e4038),bag=mat(0x557567),hat=mat(0xc06d43);
-mesh(new THREE.CapsuleGeometry(.36,.49,4,8),jacket,0,1.24,0,body);mesh(new THREE.SphereGeometry(.37,12,8),skin,0,1.94,0,body);mesh(new THREE.CylinderGeometry(.43,.46,.1,12),hat,0,2.11,0,body);mesh(new THREE.CylinderGeometry(.31,.35,.21,12),hat,0,2.24,0,body);cube(.67,.76,.35,bag,0,1.37,.36,body);cube(.65,.18,.38,mat(0xe0bd74),0,1.79,.37,body);cube(.49,.08,.38,mat(0x354b43),0,1.13,.4,body);
-const limbs=[];for(let side of [-1,1]){let leg=new THREE.Group();leg.position.set(side*.2,.9,0);body.add(leg);mesh(new THREE.CapsuleGeometry(.13,.49,3,7),pants,0,-.29,0,leg);cube(.28,.19,.45,boot,0,-.67,-.08,leg);let arm=new THREE.Group();arm.position.set(side*.41,1.59,0);body.add(arm);mesh(new THREE.CapsuleGeometry(.105,.40,3,6),jacket,0,-.25,0,arm);mesh(new THREE.SphereGeometry(.12,8,6),skin,0,-.53,0,arm);limbs.push([leg,arm])}
-const shadow=mesh(new THREE.CircleGeometry(.6,20),new THREE.MeshBasicMaterial({color:0x283b26,transparent:true,opacity:.17,depthWrite:false}),0,0,0,scene,false);shadow.rotation.x=-Math.PI/2;
-const pickups=[];for(let z of [132,81,17,-49,-116]){let x=pathX(z)-1.6,y=height(x,z);const g=new THREE.Group();g.position.set(x,y+.65,z);mesh(new THREE.OctahedronGeometry(.32),mat(0xf5d67c,{emissive:0xe5ac33,emissiveIntensity:.6}),0,0,0,g);scene.add(g);pickups.push({g,z,x,y,got:false})}
-const sound=new MountainSound($('soundBtn'));
-let state={x:pathX(160),z:160,st:100,water:100,bottles:3,coins:0,collected:[],stage:0,best:160,elapsed:0,camp:false,win:false};let saved=null;try{saved=JSON.parse(localStorage.getItem('peakoria-v1'))}catch{}
-const keys=new Set();let playing=false,auto=false,runToggle=false,yaw=0,pitch=.21,jump=0,jumpVel=0,joy={x:0,y:0},drag=null,toastT=0,saveT=0,weatherEvent='',lastEvent=0,modal='start',viewInit=false;
-function save(){try{localStorage.setItem('peakoria-v1',JSON.stringify(state))}catch{}}
-function tell(t){$('toast').textContent=t;$('toast').style.opacity=1;toastT=3.3}
-function stopAuto(){auto=false;$('autoBtn').classList.remove('active')}
-function show(kind){modal=kind;playing=false;keys.clear();joy={x:0,y:0};$('stick').style.transform='';$('overlay').classList.remove('hidden');const c=$('modalContent');if(kind==='start'){c.innerHTML='<h1>峰境物語</h1><p>穿越迷霧森林與山谷，踏著山徑登向雲海。<br>這一次，風景由你親手探索。</p><div class="pillrow"><span>⛰ 六段山徑</span><span>☀ 動態天候</span><span>◎ 風景攝影</span></div><button class="primary" id="begin">開始登山</button>'+ (saved&&!saved.win?'<button class="secondary" id="resumeSaved">繼續上次旅程</button>':'');$('begin').onclick=()=>start(false);if($('resumeSaved'))$('resumeSaved').onclick=()=>start(true)}
-else if(kind==='bag'){c.innerHTML='<h2>登山背包</h2><div class="inventory"><div>◈ 飲水<br><strong>'+state.bottles+' 瓶</strong></div><div>✦ 山徑徽章<br><strong>'+state.coins+' / 5</strong></div><div>⚡ 體力<br><strong>'+Math.round(state.st)+'%</strong></div><div>△ 目前地點<br><strong>'+stages[state.stage].name+'</strong></div></div><button class="primary" id="closeModal">繼續登山</button>';$('closeModal').onclick=resume}
-else if(kind==='win'){c.innerHTML='<h2>登頂成功！</h2><p>你已抵達雲海之巔。<br>一路收集 '+state.coins+' 枚山徑徽章，花費 '+Math.round(state.elapsed)+' 秒。</p><div class="pillrow"><span>🏆 雲海旅人</span><span>⛰ 首次登頂</span></div><button class="primary" id="closeModal">欣賞山頂風景</button><button class="secondary" id="restart">再挑戰一次</button>';$('closeModal').onclick=resume;$('restart').onclick=()=>start(false)}
-else{c.innerHTML='<h2>旅途暫停</h2><p>你的進度已儲存在此瀏覽器。</p><button class="primary" id="closeModal">繼續登山</button><button class="secondary" id="restart">重新開始</button>';$('closeModal').onclick=resume;$('restart').onclick=()=>{if(confirm('確定重新開始？目前旅程將被取代。'))start(false)}}}
-function resume(){sound.unlock();playing=true;$('overlay').classList.add('hidden');modal='';}
-function start(use){sound.unlock();state=use&&saved?{...state,...saved}:{x:pathX(160),z:160,st:100,water:100,bottles:3,coins:0,collected:[],stage:0,best:160,elapsed:0,camp:false,win:false};pickups.forEach((p,i)=>{p.got=use&&Array.isArray(state.collected)&&state.collected.includes(p.z);p.g.visible=!p.got});yaw=0;pitch=.21;jump=jumpVel=0;viewInit=false;weatherEvent='';lastEvent=state.elapsed;stopAuto();resume();hud();tell('沿著山徑前往山頂！')}
-function drink(){if(!playing)return;if(state.bottles<=0){tell('飲水已用完，前往高山營地補給');return}if(state.water>=99){tell('水分已充足');return}sound.cue('rest');state.bottles--;state.water=Math.min(100,state.water+42);tell('補充水分 +42');hud()}
-function doJump(){if(playing&&jump<=.001&&state.st>4){jumpVel=5.5;state.st-=4}}
-function interact(){if(!playing)return;if(Math.abs(state.z-campZ)<9&&Math.abs(state.x-pathX(campZ))<12){if(!state.camp){state.camp=true;state.bottles+=2}state.st=100;state.water=100;sound.cue('rest');tell('營地休息完成，體力與水分已恢復');hud();save()}else if(Math.hypot(state.x-summitX,state.z-summitZ)<7){if(!state.win){sound.cue('summit');state.win=true;state.stage=5;save();show('win')}else tell('已解鎖雲海旅人成就！')}else tell('靠近山屋或山頂三角點即可互動')}
-$('waterBtn').onclick=drink;$('jumpBtn').onclick=doJump;$('useBtn').onclick=interact;$('runBtn').onclick=()=>{runToggle=!runToggle;$('runBtn').classList.toggle('active',runToggle)};$('pause').onclick=()=>{save();show('pause')};$('bagBtn').onclick=()=>show('bag');$('autoBtn').onclick=()=>{auto=!auto;$('autoBtn').classList.toggle('active',auto);if(auto){yaw=0;tell('沿山徑自動前進，可隨時手動接管')}};$('photoBtn').onclick=photo;
-function photo(){if(!playing)return;renderer.render(scene,camera);const a=document.createElement('a');a.download='Peakoria-'+Date.now()+'.png';a.href=renderer.domElement.toDataURL('image/png');a.click();tell('風景照片已匯出')}
-document.addEventListener('keydown',e=>{if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.repeat)return;if(e.code==='Escape'){if(playing){save();show('pause')}else if(modal!=='start')resume();return}if(!playing)return;keys.add(e.code);if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))stopAuto();if(e.code==='Space')doJump();if(e.code==='KeyE')interact();if(e.code==='KeyB')show('bag');if(e.code==='KeyP')photo();if(e.code==='KeyR')drink()});document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>{keys.clear();joy={x:0,y:0}});
-const cv=renderer.domElement;cv.addEventListener('pointerdown',e=>{if(!playing)return;drag={x:e.clientX,y:e.clientY,id:e.pointerId};cv.setPointerCapture(e.pointerId)});cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;yaw-=(e.clientX-drag.x)*.008;pitch=clamp(pitch+(e.clientY-drag.y)*.005,-.1,.8);drag.x=e.clientX;drag.y=e.clientY});cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);
-const js=$('joystick');let joyID=null;function joystick(e){let r=js.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2,l=Math.hypot(x,y),max=r.width*.32;if(l>max){x*=max/l;y*=max/l}joy={x:x/max,y:y/max};$('stick').style.transform='translate('+x+'px,'+y+'px)'}js.addEventListener('pointerdown',e=>{joyID=e.pointerId;js.setPointerCapture(joyID);stopAuto();joystick(e)});js.addEventListener('pointermove',e=>{if(e.pointerId===joyID)joystick(e)});for(const evt of ['pointerup','pointercancel'])js.addEventListener(evt,e=>{if(e.pointerId===joyID){joyID=null;joy={x:0,y:0};$('stick').style.transform=''}})
-const ctx=$('map').getContext('2d');function drawMap(){let c=ctx,w=160,h=170;c.clearRect(0,0,w,h);c.fillStyle='#264637';c.beginPath();c.roundRect(8,8,144,154,12);c.fill();for(let i=0;i<5;i++){c.strokeStyle='#ffffff09';c.beginPath();c.ellipse(80,85,28+i*13,27+i*15,.4,0,6.28);c.stroke()}const px=x=>80+x*1.55,py=z=>12+(z+150)/320*145;c.strokeStyle='#e6c48a';c.lineWidth=2.5;c.setLineDash([4,3]);c.beginPath();for(let z=-145;z<=160;z+=2){const x=px(pathX(z)),y=py(z);if(z===-145)c.moveTo(x,y);else c.lineTo(x,y)}c.stroke();c.setLineDash([]);for(const s of stages){c.beginPath();c.fillStyle=s.z>=state.best?'#f0d391':'#a2bcb0';c.arc(px(pathX(s.z)),py(s.z),3.4,0,6.28);c.fill()}c.beginPath();c.fillStyle='#ffffff';c.arc(px(state.x),py(state.z),5,0,6.28);c.fill();c.strokeStyle='#89cfa1';c.lineWidth=2;c.stroke()}
-function hud(){$('stText').textContent=Math.round(state.st)+'%';$('waterText').textContent=Math.round(state.water)+'%';$('stBar').style.width=state.st+'%';$('waterBar').style.width=state.water+'%';$('altitude').innerHTML=Math.round(320+height(state.x,state.z)*18)+'<span> m</span>';$('distance').innerHTML=Math.max(0,Math.round(state.z+145))+'<span> m</span>';$('bottles').textContent=state.bottles;$('stageNum').textContent=String(state.stage+1).padStart(2,'0')+' / 06';$('objective').textContent=stages[state.stage].next;$('description').textContent=stages[state.stage].desc;$('mapstage').textContent=stages[state.stage].name;$('progressBar').style.width=clamp((160-state.best)/305*100,0,100)+'%';drawMap()}
-const rainN=450,rainGeom=new THREE.BufferGeometry(),rainArr=new Float32Array(rainN*6);rainGeom.setAttribute('position',new THREE.BufferAttribute(rainArr,3));const rain=new THREE.LineSegments(rainGeom,new THREE.LineBasicMaterial({color:0xbad6eb,transparent:true,opacity:.48}));scene.add(rain);rain.visible=false;rain.frustumCulled=false;
-let prev=performance.now(),t=0,hudTimer=0;const forward=new THREE.Vector3(),right=new THREE.Vector3();
-function loop(now){requestAnimationFrame(loop);let dt=Math.min(renderer.isSoftware?.20:.05,(now-prev)/1000);prev=now;t+=dt;let moving=false,run=false;
-if(playing){state.elapsed+=dt;let dx=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0)+joy.x,dy=(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0)+joy.y;if(auto){let targetX=pathX(state.z-1.7);dx=clamp((targetX-state.x)*.7,-1,1);dy=-1;yaw=0;if(state.z<=summitZ+1){stopAuto();interact()}}let mag=Math.hypot(dx,dy);if(mag>.12){moving=true;run=(keys.has('ShiftLeft')||keys.has('ShiftRight')||runToggle)&&state.st>8&&state.water>4;let speed=run?8.5:4.5;if(state.st<5||state.water<5)speed=2;dx/=Math.max(1,mag);dy/=Math.max(1,mag);let vx=dx*Math.cos(yaw)+dy*Math.sin(yaw),vz=-dx*Math.sin(yaw)+dy*Math.cos(yaw);state.z=clamp(state.z+vz*speed*dt,-152,174);state.x=clamp(state.x+vx*speed*dt,pathX(state.z)-23,pathX(state.z)+23);let goal=Math.atan2(-vx,-vz);let diff=Math.atan2(Math.sin(goal-player.rotation.y),Math.cos(goal-player.rotation.y));player.rotation.y+=diff*Math.min(1,dt*13);state.st=clamp(state.st-(run?5.1:.6)*dt,0,100);state.water=clamp(state.water-(run?.65:.23)*dt,0,100)}else state.st=clamp(state.st+7*dt,0,100);
-state.best=Math.min(state.best,state.z);let next=stages.findLastIndex(s=>state.best<=s.z+2);if(next>state.stage){state.stage=next;tell('抵達 '+stages[next].name);if(next===1){weatherEvent='fog';lastEvent=state.elapsed}else if(next===2){weatherEvent='rain';lastEvent=state.elapsed}else if(next===4){weatherEvent='';tell('高山營地：按 E 休息補給')}}if(weatherEvent&&state.elapsed-lastEvent>23)weatherEvent='';if(state.stage>0&&!weatherEvent&&state.elapsed-lastEvent>45){weatherEvent=rand()<.55?'fog':'rain';lastEvent=state.elapsed;tell(weatherEvent==='fog'?'山區起霧，注意路標':'山區陣雨，繼續留意山徑')}
-for(const p of pickups){if(!p.got&&Math.hypot(p.x-state.x,p.z-state.z)<1.7){p.got=true;p.g.visible=false;sound.cue('pickup');state.coins++;state.collected??=[];state.collected.push(p.z);tell('取得山徑徽章 '+state.coins+'/5')}}
-jumpVel-=13*dt;jump=Math.max(0,jump+jumpVel*dt);if(jump===0)jumpVel=0;saveT+=dt;if(saveT>5){save();saveT=0}}
-let y=height(state.x,state.z);player.position.set(state.x,y+jump,state.z);shadow.position.set(state.x,y+.11,state.z);let stride=moving?Math.sin(t*(run?13:9))*.62:0;limbs.forEach(([leg,arm],i)=>{leg.rotation.x=lerp(leg.rotation.x,stride*(i?1:-1),.2);arm.rotation.x=lerp(arm.rotation.x,-stride*(i?1:-1),.2)});body.position.y=moving?Math.abs(Math.sin(t*10))*.07:0;for(const p of pickups){p.g.rotation.y=t*1.9;p.g.position.y=p.y+.68+Math.sin(t*3+p.z)*.14}
-const camDist=innerWidth<750?8.5:10.5,offset=new THREE.Vector3(Math.sin(yaw)*camDist,3.6+pitch*camDist,Math.cos(yaw)*camDist);let target=player.position.clone().add(offset);target.y=Math.max(target.y,height(target.x,target.z)+1.5);if(!viewInit){camera.position.copy(target);viewInit=true}else camera.position.lerp(target,1-Math.pow(.0003,dt));camera.lookAt(player.position.x-Math.sin(yaw)*3.5,player.position.y+2.4,player.position.z-Math.cos(yaw)*3.5);sun.position.set(state.x-25,y+45,state.z+26);sun.target.position.set(state.x,y,state.z);
-let fogTarget=weatherEvent==='fog'?.019:weatherEvent==='rain'?.009:.0048;scene.fog.density=lerp(scene.fog.density,fogTarget,.02);rain.visible=weatherEvent==='rain';if(rain.visible){for(let i=0;i<rainN;i++){const j=i*6,rx=state.x+Math.sin(i*23.41)*20,rz=state.z+Math.cos(i*51.3)*20,ry=y+((i*.139-t*11)%18+18)%18;rainArr.set([rx,ry,rz,rx-.13,ry-.7,rz],j)}rainGeom.attributes.position.needsUpdate=true}let evening=clamp(state.elapsed/350,0,.7);hemi.intensity=2-evening*.6;sun.intensity=weatherEvent==='rain'?1.25:2.6-evening;scene.background.set(weatherEvent==='rain'?0x90a8b0:weatherEvent==='fog'?0xb9d6cf:0xa8d8e0);$('weather').textContent=weatherEvent==='fog'?'迷霧':weatherEvent==='rain'?'陣雨':evening>.5?'黃昏':'晴朗';fire.scale.y=1+Math.sin(t*17)*.15;for(const c of clouds)c.position.x+=dt*.14;
-let hint=Math.abs(state.z-campZ)<9&&Math.abs(state.x-pathX(campZ))<12?'E · 營地休息':Math.hypot(state.x-summitX,state.z-summitZ)<7?'E · 登頂紀念':'';$('interactHint').textContent=hint;$('interactHint').style.display=hint&&playing?'block':'none';if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.opacity=0}hudTimer+=dt;if(hudTimer>.12){hud();hudTimer=0}sound.frame(dt,{playing,stage:state.stage,weather:weatherEvent,moving,run});renderer.render(scene,camera)}
-window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});show('start');hud();requestAnimationFrame(loop);
-
-function softwareRenderer(){
- const canvas=document.createElement('canvas'),g=canvas.getContext('2d'),v=new THREE.Vector3(),view=new THREE.Vector3(),world=new THREE.Vector3(),a=new THREE.Color(),b=new THREE.Color();let w=1,h=1,ratio=1,polys=[];
- function projected(x,y,z){v.set(x,y,z);view.copy(v).applyMatrix4(camera.matrixWorldInverse);if(view.z>-.12)return null;v.project(camera);return [(v.x+1)*w/2,(1-v.y)*h/2,-view.z]}
- function poly(points,color){const p=points.map(q=>projected(...q));if(p.some(q=>!q))return;if(p.every(q=>q[0]<0)||p.every(q=>q[0]>w)||p.every(q=>q[1]<0)||p.every(q=>q[1]>h))return;polys.push({p,color,z:p.reduce((n,q)=>n+q[2],0)/p.length})}
- function geo(o){if(!o.visible||!o.geometry||o.isInstancedMesh||o===rain||o===shadow||o.material===cloudMat)return;let geom=o.geometry,pa=geom.attributes.position,ix=geom.index;if(pa.count>2200)return;world.setFromMatrixPosition(o.matrixWorld);if(world.distanceTo(camera.position)>35 && (pa.count>50 || world.y<68))return;let col=o.material.color||new THREE.Color('#e9d4a6');let count=ix?ix.count:pa.count;for(let j=0;j<count;j+=3){let p=[];for(let k=0;k<3;k++){let n=ix?ix.getX(j+k):j+k;v.fromBufferAttribute(pa,n).applyMatrix4(o.matrixWorld);p.push([v.x,v.y,v.z])}let u=new THREE.Vector3().fromArray(p[1]).sub(new THREE.Vector3().fromArray(p[0])),vv=new THREE.Vector3().fromArray(p[2]).sub(new THREE.Vector3().fromArray(p[0]));u.cross(vv).normalize();let light=.75+Math.max(0,u.dot(new THREE.Vector3(-.4,.8,.35)))*.24;a.copy(col).multiplyScalar(light);poly(p,'#'+a.getHexString())}}
- const api={isSoftware:true,domElement:canvas,shadowMap:{},setPixelRatio(r){ratio=Math.min(1.3,r)},setSize(x,y){w=x;h=y;canvas.width=x*ratio;canvas.height=y*ratio;canvas.style.width=x+'px';canvas.style.height=y+'px'},render(scene,camera){
- camera.updateMatrixWorld();scene.updateMatrixWorld(true);g.setTransform(ratio,0,0,ratio,0,0);let bg=g.createLinearGradient(0,0,0,h);bg.addColorStop(0,weatherEvent==='rain'?'#7f9fac':'#78afcc');bg.addColorStop(1,'#d9e8cf');g.fillStyle=bg;g.fillRect(0,0,w,h);polys=[];let cz=state.z,cx=state.x;const flush=()=>{polys.sort((a,b)=>b.z-a.z);for(const f of polys){g.fillStyle=f.color;g.beginPath();f.p.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.fill()}polys=[]};scene.traverse(o=>{if(o.isMesh&&o.geometry.type==='ConeGeometry'&&o.geometry.parameters.radius>20)geo(o)});flush();
- for(let iz=Math.floor((cz-135)/6)*6;iz<cz+28;iz+=6){for(let ix=Math.floor((cx-69)/6)*6;ix<cx+69;ix+=6){const shade=['#6e9860','#759d64','#67915c','#7ca269'][Math.abs(Math.round(ix*7+iz*3))%4];poly([[ix,height(ix,iz),iz],[ix+6,height(ix+6,iz),iz],[ix+6,height(ix+6,iz+6),iz+6],[ix,height(ix,iz+6),iz+6]],shade)}}
- flush();for(let z=cz-130;z<cz+24;z+=2){let x=pathX(z),nx=pathX(z+2);poly([[x-2.3,height(x-2.3,z)+.15,z],[x+2.3,height(x+2.3,z)+.15,z],[nx+2.3,height(nx+2.3,z+2)+.15,z+2],[nx-2.3,height(nx-2.3,z+2)+.15,z+2]],'#bfaa83')}
- flush();for(let tree of trunks){let [x,y,z,,s]=tree;if(Math.abs(z-cz)>100||Math.abs(x-cx)>48)continue;let h0=s*2.25,r=s*.6;poly([[x-.12,y-s/2,z],[x+.12,y-s/2,z],[x+.12,y+s*.65,z],[x-.12,y+s*.65,z]],'#715d43');for(let j=0;j<2;j++){let yy=y+s*.4+j*s*.6,rr=r*(1-j*.26);poly([[x-rr,yy,z],[x+rr,yy,z],[x,yy+h0*.62,z]],j?'#4f8254':'#366b48');poly([[x,yy+h0*.62,z],[x+rr,yy,z],[x,yy,z+rr*.15]],'#2e5d42')}}
- scene.traverse(o=>{if(o.isMesh&&o.geometry!==ground&&o.geometry!==pg&&o!==pool&&!(o.geometry.type==='ConeGeometry'&&o.geometry.parameters.radius>20))geo(o)});
- polys.sort((a,b)=>b.z-a.z);for(const f of polys){g.fillStyle=f.color;g.beginPath();f.p.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.fill()}
- if(weatherEvent==='rain'){g.strokeStyle='#cce3e9a0';g.beginPath();for(let i=0;i<130;i++){let x=(i*91.7+t*21)%w,y=(i*43.1+t*230)%h;g.moveTo(x,y);g.lineTo(x-3,y+12)}g.stroke()}else if(weatherEvent==='fog'){g.fillStyle='#e3eee550';g.fillRect(0,0,w,h)}
- }};return api
+import { hiker } from "./hiker.js";
+import { createTeam } from "./team-ui.js";
+import { fir, texture, woodland, ridges } from "./landscape.js";
+import { createCanvasRenderer } from "./fallback.js";
+import * as THREE from "three";
+import "./style.css";
+import { MountainSound } from "./sound.js";
+const $ = (id) => document.getElementById(id),
+  clamp = THREE.MathUtils.clamp,
+  lerp = THREE.MathUtils.lerp;
+let seed = 73;
+const rand = () => {
+  seed = (seed * 1664525 + 1013904223) >>> 0;
+  return seed / 4294967296;
+};
+const scene = new THREE.Scene(),
+  sky = new THREE.Color("#a8d8e0");
+scene.background = sky;
+scene.fog = new THREE.FogExp2(0xb9d8d4, 0.0048);
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    preserveDrawingBuffer: true,
+  });
+} catch (e) {
+  renderer = createCanvasRenderer(() => ({
+    height,
+    pathX,
+    state,
+    weatherEvent,
+    t,
+    trunks,
+    images,
+    rocks,
+    grasses,
+    stages,
+    player,
+    team,
+    pickups,
+  }));
+  console.info("WebGL unavailable: using projected 3D canvas renderer");
 }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+$("game").appendChild(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(
+  58,
+  innerWidth / innerHeight,
+  0.1,
+  1000,
+);
+const hemi = new THREE.HemisphereLight(0xdff5fa, 0x52644b, 2.0);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe5b4, 2.6);
+sun.position.set(-65, 130, 60);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -32;
+sun.shadow.camera.right = 32;
+sun.shadow.camera.top = 32;
+sun.shadow.camera.bottom = -32;
+sun.shadow.camera.far = 240;
+sun.shadow.bias = -0.0003;
+scene.add(sun, sun.target);
+const pathX = (z) =>
+  Math.sin((160 - z) * 0.028) * 17 + Math.sin((160 - z) * 0.061) * 5;
+const base = (z) =>
+  Math.max(0, (160 - z) * 0.19) + 2 * Math.sin((160 - z) * 0.033);
+function height(x, z) {
+  let d = Math.abs(x - pathX(z));
+  const hills =
+    Math.sin(x * 0.072 + z * 0.026) * 6 +
+    Math.cos(z * 0.043 - x * 0.038) * 5 +
+    Math.sin(x * 0.14 + z * 0.12) * 1.1;
+  return (
+    base(z) +
+    Math.min(1, Math.max(0, (d - 4) / 22)) * hills +
+    Math.max(0, d - 28) * 0.12
+  );
+}
+const mat = (c, opts = {}) =>
+  new THREE.MeshStandardMaterial({
+    color: c,
+    roughness: 1,
+    flatShading: true,
+    ...opts,
+  });
+function mesh(g, m, x = 0, y = 0, z = 0, parent = scene, cast = true) {
+  const o = new THREE.Mesh(g, m);
+  o.position.set(x, y, z);
+  o.castShadow = cast;
+  o.receiveShadow = true;
+  parent.add(o);
+  return o;
+}
+const moss = texture();
+moss.repeat.set(45, 85);
+const soil = mat(0x527b54, {
+  vertexColors: true,
+  map: moss,
+  flatShading: false,
+});
+const ground = new THREE.PlaneGeometry(230, 420, 140, 240);
+ground.rotateX(-Math.PI / 2);
+ground.translate(0, 0, -20);
+const pos = ground.attributes.position;
+const colors = [];
+const green = new THREE.Color(),
+  palette = ["#507c4c", "#5a8851", "#648e56", "#72965a", "#47764f"];
+for (let i = 0; i < pos.count; i++) {
+  let x = pos.getX(i),
+    z = pos.getZ(i);
+  pos.setY(i, height(x, z));
+  green.set(palette[Math.floor(rand() * palette.length)]);
+  colors.push(0.74 + green.r, 0.52 + green.g, 0.48 + green.b);
+}
+ground.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+ground.computeVertexNormals();
+soil.color.set(0xffffff);
+mesh(ground, soil, 0, 0, 0, scene, false);
+const routeV = [],
+  routeI = [];
+for (let i = 0; i <= 680; i++) {
+  const z = 180 - i * 0.5,
+    x = pathX(z),
+    w = 2.3 + Math.sin(z * 0.1) * 0.25;
+  for (let side of [-1, 1])
+    routeV.push(x + side * w, height(x + side * w, z) + 0.07, z);
+  if (i < 680) {
+    const a = i * 2;
+    routeI.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+}
+const pg = new THREE.BufferGeometry();
+pg.setAttribute("position", new THREE.Float32BufferAttribute(routeV, 3));
+pg.setIndex(routeI);
+const coordinates = [];
+for (let i = 0; i <= 680; i++) coordinates.push(0, i / 9, 1, i / 9);
+pg.setAttribute("uv", new THREE.Float32BufferAttribute(coordinates, 2));
+pg.computeVertexNormals();
+mesh(
+  pg,
+  mat(0xffffff, { map: texture(true), side: THREE.DoubleSide }),
+  0,
+  0,
+  0,
+  scene,
+  false,
+);
+const tmp = new THREE.Object3D();
+function instances(geo, material, data) {
+  const im = new THREE.InstancedMesh(geo, material, data.length);
+  data.forEach((v, i) => {
+    tmp.position.set(v[0], v[1], v[2]);
+    tmp.scale.set(v[3], v[4], v[5]);
+    tmp.rotation.set(0, v[6] || 0, 0);
+    tmp.updateMatrix();
+    im.setMatrixAt(i, tmp.matrix);
+    if (v[7]) im.setColorAt(i, new THREE.Color(v[7]));
+  });
+  im.castShadow = true;
+  im.receiveShadow = true;
+  scene.add(im);
+  return im;
+}
+const trunks = [],
+  rocks = [],
+  grasses = [],
+  flowers = [];
+for (let i = 0; i < 1150; i++) {
+  const z = 177 - rand() * 350,
+    x = (rand() - 0.5) * 186;
+  let d = Math.abs(x - pathX(z));
+  if (d < 5 || (z < -139 && d < 14)) continue;
+  let y = height(x, z),
+    s = 0.55 + rand() * 1.65;
+  trunks.push([x, y + s * 1.25, z, 0.22 * s, 2.5 * s, 0.22 * s, 0]);
+  rand();
+  rand();
+}
+for (let i = 0; i < 600; i++) {
+  let z = 175 - rand() * 340,
+    x = pathX(z) + (rand() < 0.5 ? -1 : 1) * (2.85 + rand() * 25),
+    y = height(x, z),
+    s = 0.13 + rand() * 0.85;
+  rocks.push([
+    x,
+    y + s * 0.25,
+    z,
+    s * 1.6,
+    s * 0.8,
+    s * 1.15,
+    rand() * 6.28,
+    ["#819087", "#a2a59a", "#65796d"][i % 3],
+  ]);
+  if (i % 2 === 0)
+    flowers.push([
+      x,
+      y + 0.2,
+      z,
+      0.16,
+      0.34,
+      0.16,
+      0,
+      ["#efe5af", "#d9a6bc", "#e9bb67"][i % 3],
+    ]);
+  grasses.push([x, y + 0.28, z, 0.24, 0.6, 0.24, rand() * 6.28]);
+}
+const images = [fir(0), fir(1), fir(2)];
+if (!renderer.isSoftware) {
+  woodland(scene, trunks, images);
+  ridges(scene);
+  instances(
+    new THREE.CylinderGeometry(0.57, 0.88, 1, 7),
+    mat(0x634833),
+    trunks,
+  );
+}
+instances(new THREE.DodecahedronGeometry(1, 0), mat(0xffffff), rocks);
+instances(new THREE.ConeGeometry(1, 1, 4), mat(0x7a9d59), grasses);
+instances(new THREE.IcosahedronGeometry(1, 0), mat(0xffffff), flowers);
+const white = mat(0xefedda),
+  wood = mat(0x9a673d),
+  darkWood = mat(0x534631),
+  gold = mat(0xe4b761),
+  roof = mat(0x526d56);
+const cube = (w, h, d, m, x, y, z, p = scene) =>
+  mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z, p);
+function sign(z, label) {
+  const x = pathX(z) + 3.1,
+    y = height(x, z);
+  cube(0.22, 2.1, 0.22, darkWood, x, y + 1.05, z);
+  cube(1.8, 0.65, 0.12, wood, x, y + 1.85, z);
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 96;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#8b633f";
+  ctx.fillRect(0, 0, 256, 96);
+  ctx.font = "bold 31px sans-serif";
+  ctx.fillStyle = "#fff4c9";
+  ctx.textAlign = "center";
+  ctx.fillText(label, 128, 40);
+  ctx.font = "bold 23px sans-serif";
+  ctx.fillText("▲", 128, 75);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  mesh(
+    new THREE.PlaneGeometry(1.7, 0.61),
+    new THREE.MeshBasicMaterial({ map: tex }),
+    x,
+    y + 1.85,
+    z + 0.071,
+  );
+}
+const stages = [
+  {
+    z: 160,
+    name: "登山口",
+    next: "前往迷霧森林",
+    desc: "沿著山徑與黃色路標前進。",
+  },
+  {
+    z: 104,
+    name: "迷霧森林",
+    next: "穿越瀑布峽谷",
+    desc: "注意視野，跟隨山徑。",
+  },
+  {
+    z: 47,
+    name: "瀑布峽谷",
+    next: "挑戰絕壁山徑",
+    desc: "穿越木橋，向前探索。",
+  },
+  {
+    z: -12,
+    name: "絕壁山徑",
+    next: "前往高山營地",
+    desc: "坡度提高，記得補充體力。",
+  },
+  {
+    z: -80,
+    name: "高山營地",
+    next: "登上雲海之巔",
+    desc: "按 E 使用營地補給。",
+  },
+  {
+    z: -145,
+    name: "雲海之巔",
+    next: "抵達山頂！",
+    desc: "與三角點互動完成登頂。",
+  },
+];
+stages.forEach((s) => sign(s.z, s.name));
+for (let z = 150; z > -145; z -= 16) {
+  let x = pathX(z) + 2.65,
+    y = height(x, z);
+  cube(0.13, 1.1, 0.13, darkWood, x, y + 0.55, z);
+  cube(0.25, 0.3, 0.25, gold, x, y + 1.15, z);
+}
+function cabin(z, x) {
+  let y = height(x, z);
+  cube(6, 3.1, 5, wood, x, y + 1.55, z);
+  const r = mesh(new THREE.ConeGeometry(4.6, 2.1, 4), roof, x, y + 4, z);
+  r.rotation.y = Math.PI / 4;
+  cube(1.15, 2.1, 0.12, darkWood, x, y + 1.05, z + 2.56);
+  for (let dx of [-1.9, 1.9])
+    cube(
+      1.1,
+      1,
+      0.15,
+      mat(0xffe5a4, { emissive: 0xa6722f, emissiveIntensity: 0.3 }),
+      x + dx,
+      y + 1.7,
+      z + 2.56,
+    );
+}
+cabin(164, pathX(164) - 7);
+cabin(-83, pathX(-83) - 7);
+const campZ = -80,
+  campX = pathX(campZ) + 5,
+  campY = height(campX, campZ);
+mesh(
+  new THREE.ConeGeometry(1.9, 2.5, 3),
+  mat(0xe1a74d),
+  campX,
+  campY + 1.2,
+  campZ,
+);
+for (let a = 0; a < 6.28; a += 0.78)
+  mesh(
+    new THREE.DodecahedronGeometry(0.25, 0),
+    mat(0x8a8c7f),
+    campX + Math.cos(a) * 0.8,
+    campY + 0.2,
+    campZ + 3 + Math.sin(a) * 0.8,
+  );
+const fire = mesh(
+  new THREE.ConeGeometry(0.52, 1.1, 6),
+  mat(0xffa338, { emissive: 0xff761d, emissiveIntensity: 1 }),
+  campX,
+  campY + 0.65,
+  campZ + 3,
+);
+for (let z = 54; z >= 39; z -= 0.55) {
+  const x = pathX(z),
+    y = height(x, z) + 0.24;
+  cube(4.65, 0.16, 0.51, wood, x, y, z);
+  if (Math.round((54 - z) / 0.55) % 4 === 0) {
+    for (let side of [-1, 1])
+      cube(0.16, 1.1, 0.16, darkWood, x + side * 2.25, y + 0.6, z);
+  }
+}
+const wx = pathX(48) - 8,
+  wz = 48,
+  wy = height(wx, wz);
+mesh(
+  new THREE.BoxGeometry(3.2, 11, 0.55),
+  mat(0x7ac9e5, {
+    transparent: true,
+    opacity: 0.75,
+    emissive: 0x457d9b,
+    emissiveIntensity: 0.18,
+  }),
+  wx,
+  wy + 4,
+  wz,
+);
+const pool = mesh(
+  new THREE.CylinderGeometry(5.5, 5.5, 0.15, 24),
+  mat(0x57a6bd, { roughness: 0.22 }),
+  wx,
+  wy + 0.4,
+  wz + 2,
+  scene,
+  false,
+);
+pool.scale.z = 0.65;
+const summitZ = -145,
+  summitX = pathX(summitZ),
+  summitY = height(summitX, summitZ);
+mesh(
+  new THREE.CylinderGeometry(1.3, 1.7, 0.45, 8),
+  mat(0x9da9a1),
+  summitX,
+  summitY + 0.2,
+  summitZ,
+);
+mesh(
+  new THREE.ConeGeometry(0.7, 1.7, 4),
+  white,
+  summitX,
+  summitY + 1.2,
+  summitZ,
+);
+cube(0.1, 4, 0.1, darkWood, summitX + 2, summitY + 2, summitZ);
+cube(1.65, 1, 0.08, mat(0xe0ac55), summitX + 2.8, summitY + 3.4, summitZ);
+let player = hiker();
+scene.add(player);
+function setPlayer(k) {
+  const next = hiker(k);
+  next.position.copy(player.position);
+  next.rotation.copy(player.rotation);
+  scene.remove(player);
+  player = next;
+  scene.add(player);
+}
+const shadow = mesh(
+  new THREE.CircleGeometry(0.6, 20),
+  new THREE.MeshBasicMaterial({
+    color: 0x283b26,
+    transparent: true,
+    opacity: 0.17,
+    depthWrite: false,
+  }),
+  0,
+  0,
+  0,
+  scene,
+  false,
+);
+shadow.rotation.x = -Math.PI / 2;
+const pickups = [];
+for (let z of [132, 81, 17, -49, -116]) {
+  let x = pathX(z) - 1.6,
+    y = height(x, z);
+  const g = new THREE.Group();
+  g.position.set(x, y + 0.65, z);
+  mesh(
+    new THREE.OctahedronGeometry(0.32),
+    mat(0xf5d67c, { emissive: 0xe5ac33, emissiveIntensity: 0.6 }),
+    0,
+    0,
+    0,
+    g,
+  );
+  scene.add(g);
+  pickups.push({ g, z, x, y, got: false });
+}
+const sound = new MountainSound($("soundBtn"));
+let state = {
+  x: pathX(160),
+  z: 160,
+  st: 100,
+  water: 100,
+  bottles: 3,
+  coins: 0,
+  collected: [],
+  stage: 0,
+  best: 160,
+  elapsed: 0,
+  camp: false,
+  win: false,
+};
+let saved = null;
+try {
+  saved = JSON.parse(localStorage.getItem("peakoria-v1"));
+} catch {}
+const keys = new Set();
+let playing = false,
+  auto = false,
+  runToggle = false,
+  yaw = 0,
+  pitch = 0.21,
+  jump = 0,
+  jumpVel = 0,
+  joy = { x: 0, y: 0 },
+  drag = null,
+  toastT = 0,
+  saveT = 0,
+  weatherEvent = "",
+  lastEvent = 0,
+  modal = "start",
+  viewInit = false;
+function save() {
+  if (team.party.code) return;
+  try {
+    saved = structuredClone(state);
+    localStorage.setItem("peakoria-v1", JSON.stringify(saved));
+  } catch {}
+}
+function tell(t) {
+  $("toast").textContent = t;
+  $("toast").style.opacity = 1;
+  toastT = 3.3;
+}
+function stopAuto() {
+  auto = false;
+  $("autoBtn").classList.remove("active");
+}
+let begun = false,
+  gait = 0;
+const surfaceY = (x, z) =>
+  height(x, z) +
+  (z >= 39 && z <= 54 && Math.abs(x - pathX(z)) < 2.32 ? 0.32 : 0.08);
+const team = createTeam({
+  scene,
+  camera,
+  height: surfaceY,
+  setPlayer,
+  tell,
+  exitParty: () => {
+    begun = false;
+    setPlayer(0);
+    stopAuto();
+    sound.frame(0, { playing: false, stage: 0 });
+    show("start");
+  },
+  getPose: () => ({
+    x: state.x,
+    z: state.z,
+    j: jump,
+    a: Math.atan2(Math.sin(player.rotation.y), Math.cos(player.rotation.y)),
+    win: state.win,
+    gait: playing ? gait : 0,
+  }),
+  openModal: () => {
+    show("team");
+    return $("modalContent");
+  },
+  back: () => (begun ? resume() : show("start")),
+  play: (use) => {
+    if (!begun) start(!!use);
+    else {
+      save();
+      resume();
+    }
+  },
+  hasSave: () => saved && !saved.win,
+});
+function show(kind) {
+  $("overlay").classList.toggle("welcome", kind === "start");
+  modal = kind;
+  playing = false;
+  keys.clear();
+  joy = { x: 0, y: 0 };
+  $("stick").style.transform = "";
+  $("overlay").classList.remove("hidden");
+  const c = $("modalContent");
+  if (kind === "start") team.startMenu(c);
+  else if (kind === "team") {
+    c.replaceChildren();
+  } else if (kind === "bag") {
+    c.innerHTML =
+      '<h2>登山背包</h2><div class="inventory"><div>◈ 飲水<br><strong>' +
+      state.bottles +
+      " 瓶</strong></div><div>✦ 山徑徽章<br><strong>" +
+      state.coins +
+      " / 5</strong></div><div>⚡ 體力<br><strong>" +
+      Math.round(state.st) +
+      "%</strong></div><div>△ 目前地點<br><strong>" +
+      stages[state.stage].name +
+      '</strong></div></div><button class="primary" id="closeModal">繼續登山</button>';
+    $("closeModal").onclick = resume;
+  } else if (kind === "win") {
+    c.innerHTML =
+      "<h2>登頂成功！</h2><p>你已抵達雲海之巔。<br>一路收集 " +
+      state.coins +
+      " 枚山徑徽章，花費 " +
+      Math.round(state.elapsed) +
+      ' 秒。</p><div class="pillrow"><span>🏆 雲海旅人</span><span>⛰ 首次登頂</span></div><button class="primary" id="closeModal">欣賞山頂風景</button><button class="secondary" id="restart">再挑戰一次</button>';
+    $("closeModal").onclick = resume;
+    $("restart").onclick = () => start(false);
+  } else {
+    c.innerHTML =
+      "<h2>旅途暫停</h2><p>" +
+      (team.party.code
+        ? "隊友可以繼續攀登，組隊期間保留你的單人存檔。"
+        : "你的進度已儲存在此瀏覽器。") +
+      '</p><button class="primary" id="closeModal">繼續登山</button><button class="secondary" id="restart">重新開始</button>';
+    $("closeModal").onclick = resume;
+    $("restart").onclick = () => {
+      if (confirm("確定重新開始？目前旅程將被取代。")) start(false);
+    };
+  }
+}
+function resume() {
+  sound.unlock();
+  playing = true;
+  $("overlay").classList.add("hidden");
+  modal = "";
+}
+function start(use) {
+  begun = true;
+  state =
+    use && saved
+      ? { ...state, ...structuredClone(saved) }
+      : {
+          x: pathX(160),
+          z: 160,
+          st: 100,
+          water: 100,
+          bottles: 3,
+          coins: 0,
+          collected: [],
+          stage: 0,
+          best: 160,
+          elapsed: 0,
+          camp: false,
+          win: false,
+        };
+  pickups.forEach((p, i) => {
+    p.got =
+      use && Array.isArray(state.collected) && state.collected.includes(p.z);
+    p.g.visible = !p.got;
+  });
+  yaw = 0;
+  pitch = 0.21;
+  jump = jumpVel = 0;
+  viewInit = false;
+  player.rotation.y = 0;
+  weatherEvent = "";
+  lastEvent = state.elapsed;
+  stopAuto();
+  resume();
+  hud();
+  tell("沿著山徑前往山頂！");
+}
+function drink() {
+  if (!playing) return;
+  if (state.bottles <= 0) {
+    tell("飲水已用完，前往高山營地補給");
+    return;
+  }
+  if (state.water >= 99) {
+    tell("水分已充足");
+    return;
+  }
+  sound.cue("rest");
+  state.bottles--;
+  state.water = Math.min(100, state.water + 42);
+  tell("補充水分 +42");
+  hud();
+}
+function doJump() {
+  if (playing && jump <= 0.001 && state.st > 4) {
+    jumpVel = 5.5;
+    state.st -= 4;
+  }
+}
+function interact() {
+  if (!playing) return;
+  if (Math.abs(state.z - campZ) < 9 && Math.abs(state.x - pathX(campZ)) < 12) {
+    if (!state.camp) {
+      state.camp = true;
+      state.bottles += 2;
+    }
+    state.st = 100;
+    state.water = 100;
+    sound.cue("rest");
+    tell("營地休息完成，體力與水分已恢復");
+    hud();
+    save();
+  } else if (Math.hypot(state.x - summitX, state.z - summitZ) < 7) {
+    if (!state.win) {
+      sound.cue("summit");
+      state.win = true;
+      state.stage = 5;
+      save();
+      show("win");
+    } else tell("已解鎖雲海旅人成就！");
+  } else tell("靠近山屋或山頂三角點即可互動");
+}
+$("waterBtn").onclick = drink;
+$("jumpBtn").onclick = doJump;
+$("useBtn").onclick = interact;
+$("runBtn").onclick = () => {
+  runToggle = !runToggle;
+  $("runBtn").classList.toggle("active", runToggle);
+};
+$("pause").onclick = () => {
+  save();
+  show("pause");
+};
+$("bagBtn").onclick = () => show("bag");
+$("autoBtn").onclick = () => {
+  auto = !auto;
+  $("autoBtn").classList.toggle("active", auto);
+  if (auto) {
+    yaw = 0;
+    tell("沿山徑自動前進，可隨時手動接管");
+  }
+};
+$("photoBtn").onclick = photo;
+function photo() {
+  if (!playing) return;
+  renderer.render(scene, camera);
+  const a = document.createElement("a");
+  a.download = "Peakoria-" + Date.now() + ".png";
+  a.href = renderer.domElement.toDataURL("image/png");
+  a.click();
+  tell("風景照片已匯出");
+}
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" && e.code !== "Escape") return;
+  if (e.code === "Escape" && modal === "team") {
+    begun ? resume() : show("start");
+    return;
+  }
+  if (!playing && e.code !== "Escape") return;
+  if (
+    ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(
+      e.code,
+    )
+  )
+    e.preventDefault();
+  if (e.repeat) return;
+  if (e.code === "Escape") {
+    if (playing) {
+      save();
+      show("pause");
+    } else if (modal !== "start") resume();
+    return;
+  }
+  if (!playing) return;
+  keys.add(e.code);
+  if (
+    [
+      "KeyW",
+      "KeyA",
+      "KeyS",
+      "KeyD",
+      "ArrowUp",
+      "ArrowDown",
+      "ArrowLeft",
+      "ArrowRight",
+    ].includes(e.code)
+  )
+    stopAuto();
+  if (e.code === "Space") doJump();
+  if (e.code === "KeyE") interact();
+  if (e.code === "KeyB") show("bag");
+  if (e.code === "KeyP") photo();
+  if (e.code === "KeyR") drink();
+});
+document.addEventListener("keyup", (e) => keys.delete(e.code));
+window.addEventListener("blur", () => {
+  keys.clear();
+  joy = { x: 0, y: 0 };
+});
+const cv = renderer.domElement;
+cv.addEventListener("pointerdown", (e) => {
+  if (!playing) return;
+  drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener("pointermove", (e) => {
+  if (!drag || drag.id !== e.pointerId) return;
+  yaw -= (e.clientX - drag.x) * 0.008;
+  pitch = clamp(pitch + (e.clientY - drag.y) * 0.005, -0.1, 0.8);
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+});
+cv.addEventListener("pointerup", () => (drag = null));
+cv.addEventListener("pointercancel", () => (drag = null));
+const js = $("joystick");
+let joyID = null;
+function joystick(e) {
+  let r = js.getBoundingClientRect(),
+    x = e.clientX - r.left - r.width / 2,
+    y = e.clientY - r.top - r.height / 2,
+    l = Math.hypot(x, y),
+    max = r.width * 0.32;
+  if (l > max) {
+    x *= max / l;
+    y *= max / l;
+  }
+  joy = { x: x / max, y: y / max };
+  $("stick").style.transform = "translate(" + x + "px," + y + "px)";
+}
+js.addEventListener("pointerdown", (e) => {
+  joyID = e.pointerId;
+  js.setPointerCapture(joyID);
+  stopAuto();
+  joystick(e);
+});
+js.addEventListener("pointermove", (e) => {
+  if (e.pointerId === joyID) joystick(e);
+});
+for (const evt of ["pointerup", "pointercancel"])
+  js.addEventListener(evt, (e) => {
+    if (e.pointerId === joyID) {
+      joyID = null;
+      joy = { x: 0, y: 0 };
+      $("stick").style.transform = "";
+    }
+  });
+const ctx = $("map").getContext("2d");
+function drawMap() {
+  let c = ctx,
+    w = 160,
+    h = 170;
+  c.clearRect(0, 0, w, h);
+  c.fillStyle = "#264637";
+  c.beginPath();
+  c.roundRect(8, 8, 144, 154, 12);
+  c.fill();
+  for (let i = 0; i < 5; i++) {
+    c.strokeStyle = "#ffffff09";
+    c.beginPath();
+    c.ellipse(80, 85, 28 + i * 13, 27 + i * 15, 0.4, 0, 6.28);
+    c.stroke();
+  }
+  const px = (x) => 80 + x * 1.55,
+    py = (z) => 12 + ((z + 150) / 320) * 145;
+  c.strokeStyle = "#e6c48a";
+  c.lineWidth = 2.5;
+  c.setLineDash([4, 3]);
+  c.beginPath();
+  for (let z = -145; z <= 160; z += 2) {
+    const x = px(pathX(z)),
+      y = py(z);
+    if (z === -145) c.moveTo(x, y);
+    else c.lineTo(x, y);
+  }
+  c.stroke();
+  c.setLineDash([]);
+  for (const s of stages) {
+    c.beginPath();
+    c.fillStyle = s.z >= state.best ? "#f0d391" : "#a2bcb0";
+    c.arc(px(pathX(s.z)), py(s.z), 3.4, 0, 6.28);
+    c.fill();
+  }
+  team.draw(c, px, py);
+  c.beginPath();
+  c.fillStyle = "#ffffff";
+  c.arc(px(state.x), py(state.z), 5, 0, 6.28);
+  c.fill();
+  c.strokeStyle = "#89cfa1";
+  c.lineWidth = 2;
+  c.stroke();
+}
+function hud() {
+  $("stText").textContent = Math.round(state.st) + "%";
+  $("waterText").textContent = Math.round(state.water) + "%";
+  $("stBar").style.width = state.st + "%";
+  $("waterBar").style.width = state.water + "%";
+  $("altitude").innerHTML =
+    Math.round(320 + height(state.x, state.z) * 18) + "<span> m</span>";
+  $("distance").innerHTML =
+    Math.max(0, Math.round(state.z + 145)) + "<span> m</span>";
+  $("bottles").textContent = state.bottles;
+  $("stageNum").textContent =
+    String(state.stage + 1).padStart(2, "0") + " / 06";
+  $("objective").textContent = stages[state.stage].next;
+  $("description").textContent = stages[state.stage].desc;
+  $("mapstage").textContent = stages[state.stage].name;
+  $("progressBar").style.width =
+    clamp(((160 - state.best) / 305) * 100, 0, 100) + "%";
+  drawMap();
+}
+const rainN = 450,
+  rainGeom = new THREE.BufferGeometry(),
+  rainArr = new Float32Array(rainN * 6);
+rainGeom.setAttribute("position", new THREE.BufferAttribute(rainArr, 3));
+const rain = new THREE.LineSegments(
+  rainGeom,
+  new THREE.LineBasicMaterial({
+    color: 0xbad6eb,
+    transparent: true,
+    opacity: 0.48,
+  }),
+);
+scene.add(rain);
+rain.visible = false;
+rain.frustumCulled = false;
+let prev = performance.now(),
+  t = 0,
+  hudTimer = 0;
+const forward = new THREE.Vector3(),
+  right = new THREE.Vector3();
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (!begun || document.hidden) {
+    prev = now;
+    return;
+  }
+  if (!playing && viewInit && now - prev < 100) return;
+  let dt = Math.min(renderer.isSoftware ? 0.2 : 0.05, (now - prev) / 1000);
+  prev = now;
+  t += dt;
+  let moving = false,
+    run = false;
+  if (playing) {
+    state.elapsed += dt;
+    let dx =
+        (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) -
+        (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0) +
+        joy.x,
+      dy =
+        (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) -
+        (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) +
+        joy.y;
+    if (auto) {
+      let targetX = pathX(state.z - 1.7);
+      dx = clamp((targetX - state.x) * 0.7, -1, 1);
+      dy = -1;
+      yaw = 0;
+      if (state.z <= summitZ + 1) {
+        stopAuto();
+        interact();
+      }
+    }
+    let mag = Math.hypot(dx, dy);
+    if (mag > 0.12) {
+      moving = true;
+      run =
+        (keys.has("ShiftLeft") || keys.has("ShiftRight") || runToggle) &&
+        state.st > 8 &&
+        state.water > 4;
+      let speed = run ? 8.5 : 4.5;
+      if (state.st < 5 || state.water < 5) speed = 2;
+      dx /= Math.max(1, mag);
+      dy /= Math.max(1, mag);
+      let vx = dx * Math.cos(yaw) + dy * Math.sin(yaw),
+        vz = -dx * Math.sin(yaw) + dy * Math.cos(yaw);
+      state.z = clamp(state.z + vz * speed * dt, -152, 174);
+      state.x = clamp(
+        state.x + vx * speed * dt,
+        pathX(state.z) - 23,
+        pathX(state.z) + 23,
+      );
+      let goal = Math.atan2(-vx, -vz);
+      let diff = Math.atan2(
+        Math.sin(goal - player.rotation.y),
+        Math.cos(goal - player.rotation.y),
+      );
+      player.rotation.y += diff * Math.min(1, dt * 13);
+      state.st = clamp(state.st - (run ? 5.1 : 0.6) * dt, 0, 100);
+      state.water = clamp(state.water - (run ? 0.65 : 0.23) * dt, 0, 100);
+    } else state.st = clamp(state.st + 7 * dt, 0, 100);
+    state.best = Math.min(state.best, state.z);
+    let next = stages.findLastIndex((s) => state.best <= s.z + 2);
+    if (next > state.stage) {
+      state.stage = next;
+      tell("抵達 " + stages[next].name);
+      if (next === 1) {
+        weatherEvent = "fog";
+        lastEvent = state.elapsed;
+      } else if (next === 2) {
+        weatherEvent = "rain";
+        lastEvent = state.elapsed;
+      } else if (next === 4) {
+        weatherEvent = "";
+        tell("高山營地：按 E 休息補給");
+      }
+    }
+    if (weatherEvent && state.elapsed - lastEvent > 23) weatherEvent = "";
+    if (state.stage > 0 && !weatherEvent && state.elapsed - lastEvent > 45) {
+      weatherEvent = rand() < 0.55 ? "fog" : "rain";
+      lastEvent = state.elapsed;
+      tell(
+        weatherEvent === "fog"
+          ? "山區起霧，注意路標"
+          : "山區陣雨，繼續留意山徑",
+      );
+    }
+    for (const p of pickups) {
+      if (!p.got && Math.hypot(p.x - state.x, p.z - state.z) < 1.7) {
+        p.got = true;
+        p.g.visible = false;
+        sound.cue("pickup");
+        state.coins++;
+        state.collected ??= [];
+        state.collected.push(p.z);
+        tell("取得山徑徽章 " + state.coins + "/5");
+      }
+    }
+    jumpVel -= 13 * dt;
+    jump = Math.max(0, jump + jumpVel * dt);
+    if (jump === 0) jumpVel = 0;
+    saveT += dt;
+    if (saveT > 5) {
+      save();
+      saveT = 0;
+    }
+  }
+  let y = surfaceY(state.x, state.z);
+  player.position.set(state.x, y + jump, state.z);
+  shadow.position.set(state.x, y + 0.11, state.z);
+  gait = moving ? (run ? 2 : 1) : 0;
+  player.userData.animate(dt, gait, jump, team.wave());
+  for (const p of pickups) {
+    p.g.rotation.y = t * 1.9;
+    p.g.position.y = p.y + 0.68 + Math.sin(t * 3 + p.z) * 0.14;
+  }
+  const camDist = innerWidth < 750 ? 5.7 : 6.1,
+    offset = new THREE.Vector3(
+      Math.sin(yaw) * camDist,
+      1.8 + pitch * camDist,
+      Math.cos(yaw) * camDist,
+    );
+  let target = player.position.clone().add(offset);
+  target.y = Math.max(target.y, height(target.x, target.z) + 1.5);
+  if (!viewInit) {
+    camera.position.copy(target);
+    viewInit = true;
+  } else camera.position.lerp(target, 1 - Math.pow(0.0003, dt));
+  camera.lookAt(
+    player.position.x - Math.sin(yaw) * 3.5,
+    player.position.y + 2.05,
+    player.position.z - Math.cos(yaw) * 3.5,
+  );
+  sun.position.set(state.x - 25, y + 45, state.z + 26);
+  sun.target.position.set(state.x, y, state.z);
+  let fogTarget =
+    weatherEvent === "fog" ? 0.019 : weatherEvent === "rain" ? 0.009 : 0.0048;
+  scene.fog.density = lerp(scene.fog.density, fogTarget, 0.02);
+  rain.visible = weatherEvent === "rain";
+  if (rain.visible) {
+    for (let i = 0; i < rainN; i++) {
+      const j = i * 6,
+        rx = state.x + Math.sin(i * 23.41) * 20,
+        rz = state.z + Math.cos(i * 51.3) * 20,
+        ry = y + ((((i * 0.139 - t * 11) % 18) + 18) % 18);
+      rainArr.set([rx, ry, rz, rx - 0.13, ry - 0.7, rz], j);
+    }
+    rainGeom.attributes.position.needsUpdate = true;
+  }
+  let evening = clamp(state.elapsed / 350, 0, 0.7);
+  hemi.intensity = 2 - evening * 0.6;
+  sun.intensity = weatherEvent === "rain" ? 1.25 : 2.6 - evening;
+  scene.background.set(
+    weatherEvent === "rain"
+      ? 0x90a8b0
+      : weatherEvent === "fog"
+        ? 0xb9d6cf
+        : 0xa8d8e0,
+  );
+  $("weather").textContent =
+    weatherEvent === "fog"
+      ? "迷霧"
+      : weatherEvent === "rain"
+        ? "陣雨"
+        : evening > 0.5
+          ? "黃昏"
+          : "晴朗";
+  fire.scale.y = 1 + Math.sin(t * 17) * 0.15;
+  let hint =
+    Math.abs(state.z - campZ) < 9 && Math.abs(state.x - pathX(campZ)) < 12
+      ? "E · 營地休息"
+      : Math.hypot(state.x - summitX, state.z - summitZ) < 7
+        ? "E · 登頂紀念"
+        : "";
+  $("interactHint").textContent = hint;
+  $("interactHint").style.display = hint && playing ? "block" : "none";
+  if (toastT > 0) {
+    toastT -= dt;
+    if (toastT <= 0) $("toast").style.opacity = 0;
+  }
+  hudTimer += dt;
+  if (hudTimer > 0.12) {
+    hud();
+    hudTimer = 0;
+  }
+  camera.updateMatrixWorld();
+  team.frame(dt);
+  sound.frame(dt, {
+    playing,
+    stage: state.stage,
+    weather: weatherEvent,
+    moving,
+    run,
+  });
+  renderer.render(scene, camera);
+}
+window.addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+show("start");
+if (team.invited()) team.showParty();
+hud();
+requestAnimationFrame(loop);

@@ -1,14 +1,35 @@
-# Peakoria 峰境物語
-Three.js 3D browser mountain hiking adventure. Vite bundles Three.js locally; no API key is required.
-- npm install
-- npm run dev
-- npm run build (deploy dist/)
-- Desktop: WASD / arrows, Shift, Space, E, B, P, R. Mobile: touch joystick and action buttons.
-- Browser-local progress is saved automatically. WebGL recommended; a simplified projected 3D Canvas renderer is used when unavailable.
-- One continuous original mountain trail with six checkpoints, basic stamina/water, collectible badges, weather, camp refill, summit and photo export.
+# Peakoria 峰境物語 2.0
 
-## Audio
-Original procedural score and ambient wind/rain/birds, footsteps and milestone cues are synthesized locally through Web Audio. Use the music button to mute; preferences are saved in your browser. Music starts after a user gesture.
+[開啟遊戲](https://peakoria.shworks.app/) · Three.js / Vite · 繁體中文
 
-## Cloudflare Pages
-Connect this repository, select Vite or no framework, set build command to `npm run build`, output directory to `dist`, and Node.js version to 22 or later. No environment variables are required.
+沿著雲海山徑通過六個地標，在營地補給，抵達山頂三角點後按 E 完成登頂。登山者具備分段關節、背包、登山杖和五種外套色。地面紋理、針葉林與遠山在本機生成。建議開啟 WebGL，無法使用時會切換為簡化的 Canvas 投影畫面。
+
+## 一起爬山
+
+1. 選「多人登山」，設定暱稱及外套，按「建立新房間」。
+2. 按「複製邀請連結」，私下分享給最多三位好友。對方開啟連結後按「加入房間」，也能手動輸入 12 碼房號。
+3. 兩邊都出現「已連線」和正確人數後，按「回到山徑」。隊友位置會顯示在地圖上，靠近時可看到角色、暱稱及揮手動作。從「隊伍」再次邀請或離開。
+4. 單人遊戲中可以按「揪團」。組隊時各自計算體力、天氣、收集及任務。離隊回主選單，多人進度不覆寫單人存檔。存檔與音效偏好保存在此瀏覽器。
+
+多人模式才載入 Trystero。配對使用公開 Nostr 中繼站與 STUN，動作資料透過 WebRTC 傳送。同一瀏覽器的分頁也可透過 BroadcastChannel 同步。連結中的房號相當於入場憑證，請僅提供給信任的朋友。連線時中繼服務與隊友可能得知網路位址。請勿用真名或敏感資料作為暱稱。
+
+本版為最多四人好友同遊，沒有中央帳號、權威伺服器或 TURN 轉送。輸入錯誤但格式有效的房號，會進入另一個等候中的房間。若一直看不到隊友，先比對房號並保持分頁在前景，再嘗試其他網路。公開中繼站、嚴格 NAT 或防火牆可能影響配對。測試跨裝置時請使用兩台裝置，同瀏覽器分頁連線無法證明跨網路可用。
+
+## 操作
+
+- WASD 或方向鍵移動，Shift 跑步，空白鍵跳躍，拖曳旋轉視角。
+- E 互動、B 背包、P 拍照、R 飲水。手機使用虛擬搖桿及觸控按鈕。
+- 點選音符可切換背景音樂與音效。Web Audio 在首次操作後啟用，會合成原創樂曲、風雨、鳥鳴和腳步聲。
+
+## 開發與 Cloudflare 建置
+
+使用 Node.js 22.12 以上，在專案根目錄執行以下指令。
+
+```sh
+npm ci
+npm test
+npm run dev
+npm run build
+```
+
+Cloudflare 連接 GitHub 的 main 分支，建置指令為 npm run build，靜態輸出目錄為 dist。正式環境使用 HTTPS，不需要自備 API 金鑰。自動測試涵蓋邀請碼、異常訊息與模型。發版前另以兩個獨立裝置檢查移動、揮手、登頂和離隊。

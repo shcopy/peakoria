@@ -18,6 +18,7 @@ const chat = $("chatPanel"),
   input = $("message"),
   log = $("messages"),
   aim = $("aim");
+const SHOT_RANGE = 20;
 const chatTip = "只限同房山友 · 離房清空，最多 50 則";
 export function createForest({
   scene,
@@ -31,6 +32,8 @@ export function createForest({
   save,
   canAct,
   stop,
+  shots,
+  onImpact,
 }) {
   const wild = createWildlife(scene, pathX, height),
     party = team.party;
@@ -40,7 +43,16 @@ export function createForest({
     const fed = state().fed;
     const count = zodiac.filter((n) => fed.includes(n)).length;
     container.querySelector("strong").textContent =
-      "十二生肖 " + count + "/12 · 全部 " + fed.length + "/" + species.length;
+      "十二生肖 " +
+      count +
+      "/12 · 全部 " +
+      fed.length +
+      "/" +
+      species.length +
+      " · 攝影 " +
+      shots().length +
+      "/" +
+      species.length;
     const grid = container.querySelector(".animalGrid");
     grid.replaceChildren();
     for (const name of [
@@ -56,7 +68,10 @@ export function createForest({
         title = document.createElement("b"),
         hint = document.createElement("small");
       card.classList.toggle("fed", fed.includes(name));
-      title.textContent = (fed.includes(name) ? "✓ " : "") + name;
+      title.textContent =
+        (fed.includes(name) ? "✓ " : "") +
+        name +
+        (shots().includes(name) ? " 📷" : "");
       const d = distance(a, state());
       hint.textContent =
         d <= RANGE
@@ -369,6 +384,7 @@ export function createForest({
       state().fed.push(animal.name);
       if ($("guide")) guide($("guide"));
     }
+    if (points) onImpact(event, animal?.name);
     const el = label();
     el.className = "effect";
     const reaction = food ? "♥ " + f.item.name : animal ? "咻！" : "噗！";
@@ -496,7 +512,21 @@ export function createForest({
     unread = 0;
     $("unread").hidden = true;
   };
+  // Which species are inside the current photo frame and close enough to see.
+  function inFrame() {
+    const names = new Set();
+    for (const a of wild.animals) {
+      if (!a.root.visible || distance(a, state()) > SHOT_RANGE) continue;
+      pos.copy(a.root.position);
+      pos.y += a.height * 0.5;
+      pos.project(camera);
+      if (Math.abs(pos.z) < 1 && Math.abs(pos.x) < 0.9 && Math.abs(pos.y) < 0.9)
+        names.add(a.name);
+    }
+    return [...names];
+  }
   return {
+    inFrame,
     guide,
     close,
     reset,

@@ -1450,3 +1450,149 @@ body:has(#roomstrip:not([hidden])) .map {
     visibility: hidden;
   }
 }
+
+.nameplate {
+  white-space: pre;
+  text-align: center;
+  line-height: 1.35;
+}
+#members small {
+  color: #a9cdb6;
+}
+#medal {
+  position: absolute;
+  left: 50%;
+  top: 152px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 78vw;
+  padding: 9px 18px;
+  background: #4a3713f2;
+  border: 1px solid #f0c669;
+  border-radius: 99px;
+  color: #ffe6ab;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  animation: medal 0.35s ease-out;
+}
+@keyframes medal {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #medal {
+    animation: none;
+  }
+}
+.modal:has(#book) {
+  padding: 14px 18px 20px;
+}
+.modal:has(#book) .modal-top {
+  display: none;
+}
+#book {
+  text-align: left;
+}
+#book .guideTop {
+  position: sticky;
+  top: -14px;
+  background: #203a30;
+  z-index: 1;
+  border-radius: 10px;
+}
+#book strong {
+  font-size: 14px;
+  color: #ffda8d;
+}
+#book p {
+  font-size: 12px;
+}
+.records {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0;
+  text-align: center;
+}
+.records div {
+  display: grid;
+  gap: 2px;
+  padding: 9px 4px;
+  background: #0b241f99;
+  border-radius: 10px;
+}
+.records small {
+  font-size: 11px;
+  color: #b5d1c0;
+}
+.records b {
+  font-size: 15px;
+  color: #ffde96;
+  font-variant-numeric: tabular-nums;
+}
+.medals {
+  display: grid;
+  gap: 6px;
+}
+.medals button {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 7px 12px;
+  text-align: left;
+  background: #ffffff0a;
+  border-color: #ffffff16;
+}
+.medals button:disabled {
+  cursor: default;
+  transform: none;
+}
+.medals i {
+  font-style: normal;
+  font-size: 19px;
+  text-align: center;
+}
+.medals button:disabled i {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.medals span {
+  display: grid;
+  gap: 1px;
+  font-size: 14px;
+}
+.medals small {
+  font-size: 11px;
+  color: #b5d1c0;
+}
+.medals em {
+  font-style: normal;
+  font-size: 12px;
+  color: #b5d1c0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.medals .got {
+  border-color: #efc16e80;
+}
+.medals .got b,
+.medals .got em {
+  color: #ffda8d;
+}
+.medals [aria-pressed="true"] {
+  background: #efc16e2b;
+  border-color: #efc16e;
+}
+@media (max-width: 540px) {
+  #medal {
+    top: 92px;
+    font-size: 13px;
+    padding: 7px 14px;
+  }
+}

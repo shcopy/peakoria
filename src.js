@@ -1,4 +1,6 @@
 import { rules, score } from "./scoring.js";
+import { createBook, clock } from "./book.js";
+import { renderBook } from "./book-ui.js";
 import { createForest } from "./forest.js";
 import {
   SUPPLIES,
@@ -479,6 +481,24 @@ let saved = null;
 try {
   saved = JSON.parse(localStorage.getItem("peakoria-v1"));
 } catch {}
+let storage = null;
+try {
+  storage = localStorage;
+} catch {}
+const medals = [];
+let medalEnd = 0;
+const book = createBook(storage, (list) => medals.push(...list));
+book.absorb(saved);
+function showMedal(now) {
+  const el = $("medal");
+  if (!el.hidden && now > medalEnd) el.hidden = true;
+  if (!el.hidden || !playing || !medals.length) return;
+  const a = medals.shift();
+  el.textContent = a.icon + " 達成成就「" + a.name + "」";
+  el.hidden = false;
+  medalEnd = now + 3600;
+  sound.cue("rest");
+}
 const keys = new Set();
 let playing = false,
   auto = false,
@@ -536,6 +556,7 @@ const team = createTeam({
     a: Math.atan2(Math.sin(player.rotation.y), Math.cos(player.rotation.y)),
     win: state.win,
     score: score(state.interactions),
+    title: book.titleIndex(),
     gait: playing ? gait : 0,
     action: action && { type: action.type, progress: action.progress },
     cargo: state.task === 3,
@@ -553,6 +574,7 @@ const team = createTeam({
     }
   },
   hasSave: () => saved && !saved.win,
+  openBook: () => show("book"),
 });
 const forest = createForest({
   scene,
@@ -571,7 +593,13 @@ const forest = createForest({
     joy = { x: 0, y: 0 };
     $("stick").style.transform = "";
   },
+  shots: () => book.data.shots,
+  onImpact(event, name) {
+    if (event.kind === "feed") name ? book.fed(name) : book.shared();
+    book.scored(score(state.interactions));
+  },
 });
+const back = () => (begun ? resume() : show("start"));
 function scoreDetails() {
   const total = score(state.interactions);
   const rows = rules
@@ -602,9 +630,12 @@ function show(kind) {
   if (kind === "start") team.startMenu(c);
   else if (kind === "team") {
     c.replaceChildren();
+  } else if (kind === "book") {
+    c.innerHTML = '<section id="book"></section>';
+    renderBook($("book"), book, back);
   } else if (kind === "guide") {
     c.innerHTML =
-      '<section id="guide"><div class="guideTop"><h2>山林圖鑑</h2><button id="closeModal" aria-label="收起圖鑑">×</button></div><strong></strong><p>♥ 為遊戲設定的喜好，餵食後會打勾。</p><div class="animalGrid"></div></section>';
+      '<section id="guide"><div class="guideTop"><h2>山林圖鑑</h2><button id="closeModal" aria-label="收起圖鑑">×</button></div><strong></strong><p>♥ 為遊戲設定的喜好，餵食後會打勾，拍到會標示 📷。</p><div class="animalGrid"></div></section>';
     forest.guide($("guide"));
     $("closeModal").onclick = resume;
   } else if (kind === "score") {
@@ -631,8 +662,9 @@ function show(kind) {
       Math.round(state.st) +
       "%</strong></div><div>△ 目前地點<br><strong>" +
       stages[state.stage].name +
-      '</strong></div></div><button class="primary" id="closeModal">繼續登山</button>';
+      '</strong></div></div><button class="primary" id="closeModal">繼續登山</button><button class="secondary" id="openBook">登山手冊</button>';
     $("closeModal").onclick = resume;
+    $("openBook").onclick = () => show("book");
   } else if (kind === "win") {
     c.innerHTML =
       "<h2>登頂成功！</h2><p>巡山任務 " +
@@ -642,11 +674,23 @@ function show(kind) {
       "<br>一路收集 " +
       state.coins +
       " 枚山徑徽章，花費 " +
-      Math.round(state.elapsed) +
-      " 秒。</p>" +
+      clock(climb.time) +
+      "。" +
+      (climb.record
+        ? "<br><strong>★ 個人最快紀錄！</strong>"
+        : "<br>個人最快 " + clock(book.data.best)) +
+      "</p>" +
       scoreDetails() +
-      '<div class="pillrow"><span>🏆 雲海旅人</span><span>⛰ 首次登頂</span></div><button class="primary" id="closeModal">欣賞山頂風景</button><button class="secondary" id="restart">再挑戰一次</button>';
+      (climb.fresh.length
+        ? '<h3 class="rankTitle">新達成的成就</h3><div class="pillrow">' +
+          climb.fresh
+            .map((a) => "<span>" + a.icon + " " + a.name + "</span>")
+            .join("") +
+          "</div>"
+        : "") +
+      '<button class="primary" id="closeModal">欣賞山頂風景</button><button class="secondary" id="restart">再挑戰一次</button><button class="plain" id="openBook">登山手冊</button>';
     $("closeModal").onclick = resume;
+    $("openBook").onclick = () => show("book");
     $("restart").onclick = () => start(false);
   } else {
     c.innerHTML =
@@ -654,13 +698,15 @@ function show(kind) {
       (team.party.code
         ? "隊友可以繼續攀登，組隊期間保留你的單人存檔。"
         : "你的進度已儲存在此瀏覽器。") +
-      '</p><button class="primary" id="closeModal">繼續登山</button><button class="secondary" id="restart">重新開始</button>';
+      '</p><button class="primary" id="closeModal">繼續登山</button><button class="secondary" id="openBook">登山手冊</button><button class="secondary" id="restart">重新開始</button>';
     $("closeModal").onclick = resume;
+    $("openBook").onclick = () => show("book");
     $("restart").onclick = () => {
       if (confirm("確定重新開始？目前旅程將被取代。")) start(false);
     };
   }
 }
+let climb = { fresh: [], record: false, time: 0 };
 function resume() {
   sound.unlock();
   playing = true;
@@ -691,6 +737,7 @@ function start(use) {
           win: false,
         };
   forest.reset(use ? saved : null);
+  medals.length = 0;
   state.meals = use ? (saved?.meals ?? 3) : 3;
   state.task = use ? (saved?.task ?? 0) : 0;
   state.fill = 0;
@@ -763,6 +810,7 @@ function taskMessage(msg) {
   if (!msg) return;
   tell(msg);
   if (msg.includes("！") || msg.includes("已背起")) sound.cue("pickup");
+  if (state.task === stops.length) book.flag("patrol");
   hud();
   save();
 }
@@ -797,6 +845,14 @@ function interact() {
       sound.cue("summit");
       state.win = true;
       state.stage = 5;
+      climb = {
+        ...book.summit({
+          elapsed: state.elapsed,
+          weather: weatherEvent,
+          party: team.party.peers.size > 0,
+        }),
+        time: state.elapsed,
+      };
       save();
       show("win");
     } else tell("已解鎖雲海旅人成就！");
@@ -834,15 +890,24 @@ function photo() {
   a.download = "Peakoria-" + Date.now() + ".png";
   a.href = renderer.domElement.toDataURL("image/png");
   a.click();
-  tell("風景照片已匯出");
+  const seen = forest.inFrame(),
+    added = book.photographed(seen);
+  tell(
+    added.length
+      ? "📷 圖鑑新增「" + added.join("、") + "」！照片已匯出"
+      : seen.length
+        ? "拍到" + seen.join("、") + "，照片已匯出"
+        : "風景照片已匯出",
+  );
+  if (added.length) sound.cue("pickup");
 }
 document.addEventListener("keydown", (e) => {
   if (e.isComposing) return;
   if (playing && forest.handleKey(e)) return;
   if (["INPUT", "SELECT"].includes(e.target.tagName) && e.code !== "Escape")
     return;
-  if (e.code === "Escape" && modal === "team") {
-    begun ? resume() : show("start");
+  if (e.code === "Escape" && (modal === "team" || modal === "book")) {
+    back();
     return;
   }
   if (!playing && e.code !== "Escape") return;
@@ -1154,6 +1219,7 @@ function loop(now) {
         state.collected ??= [];
         state.collected.push(p.z);
         tell("取得山徑徽章 " + state.coins + "/5");
+        if (state.coins >= 5) book.flag("badges");
       }
     }
     jumpVel -= 13 * dt;
@@ -1272,6 +1338,7 @@ function loop(now) {
   camera.updateMatrixWorld();
   team.frame(dt);
   forest.frame(now);
+  showMedal(now);
   sound.frame(dt, {
     playing,
     stage: state.stage,

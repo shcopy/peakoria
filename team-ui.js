@@ -1,4 +1,5 @@
 import { standings } from "./scoring.js";
+import { titleName } from "./book.js";
 import {
   Party,
   CAPACITY,
@@ -27,6 +28,7 @@ export function createTeam({
   play,
   hasSave,
   exitParty,
+  openBook,
 }) {
   let nickname = "山友" + (Math.floor(Math.random() * 900) + 100),
     color = 0,
@@ -67,7 +69,8 @@ export function createTeam({
       member.win = p.win;
       member.label.textContent =
         (p.win ? "⚑ " : wave || member.wave > performance.now() ? "👋 " : "") +
-        p.name;
+        p.name +
+        (titleName(p.title) ? "\n" + titleName(p.title) : "");
       member.label.style.borderColor = colors[p.color];
     },
     depart(id) {
@@ -106,15 +109,21 @@ export function createTeam({
           color,
           score: own.score,
           win: own.win,
+          title: own.title,
         },
         ...[...party.peers].map(([id, p]) => ({ ...p, id })),
       ]);
-      for (const { name, color: k, win, score, rank } of rows) {
+      for (const { name, color: k, win, score, rank, title } of rows) {
         const row = document.createElement("div");
         const label = document.createElement("span"),
           value = document.createElement("b");
         label.textContent =
           (rank ? "#" + rank + "  " : "") + name + (win ? " ⚑" : "");
+        if (titleName(title)) {
+          const tag = document.createElement("small");
+          tag.textContent = titleName(title);
+          label.append(" ", tag);
+        }
         value.textContent = rank ? score + " 分" : "舊版";
         row.style.borderLeft = "4px solid " + colors[k];
         row.append(label, value);
@@ -239,7 +248,9 @@ export function createTeam({
       '<div class="wordmark"><i></i> P E A K O R I A <i></i></div><h1>峰境物語</h1><p>穿過霧林，完成巡山任務，和夥伴一起登頂。</p><div class="startActions"><button class="primary" id="multiStart">多人登山</button><button class="secondary" id="begin">單人登山</button></div>' +
       (hasSave()
         ? '<button class="plain" id="resumeSaved">繼續上次旅程</button>'
-        : "");
+        : "") +
+      '<button class="plain" id="startBook">登山手冊</button>';
+    $("startBook").onclick = openBook;
     $("begin").onclick = () => play(false);
     $("multiStart").onclick = showParty;
     if ($("resumeSaved")) $("resumeSaved").onclick = () => play(true);

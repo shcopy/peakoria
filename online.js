@@ -1,5 +1,6 @@
 import { validScore } from "./scoring.js";
 import { acceptEvent, validEvent } from "./events.js";
+import { validTitle } from "./book.js";
 export const CAPACITY = 8;
 const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 export const makeCode = () =>
@@ -37,6 +38,7 @@ export function validPose(p) {
     p.color < 5 &&
     typeof p.win === "boolean" &&
     (p.score === undefined || validScore(p.score)) &&
+    validTitle(p.title) &&
     Number.isSafeInteger(p.seq) &&
     p.seq >= 0 &&
     (p.action === undefined ||

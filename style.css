@@ -1893,3 +1893,67 @@ body:has(#roomstrip:not([hidden])) .map {
 #forestLabels .pop.gain {
   color: #a4f2b4;
 }
+
+#info {
+  pointer-events: auto;
+  position: absolute;
+  right: 25px;
+  bottom: 118px;
+  width: 290px;
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  background: #102f29f2;
+  border-color: #ffe39177;
+  font-size: 13px;
+}
+#info p {
+  margin: 0;
+  line-height: 1.55;
+  color: #dbeee2;
+}
+#info .panelTitle button {
+  width: 34px;
+  height: 34px;
+}
+#info .choices {
+  flex-wrap: wrap;
+}
+#info .choices button {
+  flex: 1 1 40%;
+  min-height: 42px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#info button:disabled {
+  opacity: 0.5;
+}
+#forestLabels .focus {
+  background: none;
+  border: 0;
+  color: #ffd35c;
+  font-size: 20px;
+  text-shadow: 0 1px 5px #000;
+}
+#ui:has(.trailPanel:not([hidden])) #info,
+#ui:has(:is(#duel, #raid):not([hidden])) #info {
+  display: none;
+}
+@media (max-width: 750px), (pointer: coarse) {
+  #info {
+    right: 10px;
+    bottom: auto;
+    top: 100px;
+    width: min(204px, 52vw);
+    padding: 10px 11px;
+    font-size: 12px;
+  }
+  #ui:has(#info:not([hidden])) .map {
+    visibility: hidden;
+  }
+}
+@media (max-height: 530px) {
+  #info {
+    top: 56px;
+  }
+}

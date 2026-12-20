@@ -2,10 +2,12 @@ import { rules, score, earn } from "./scoring.js";
 import { createBook, clock, BADGES } from "./book.js";
 import { renderBook } from "./book-ui.js";
 import { heroPicker } from "./hero-ui.js";
-import { heroes, heroAt } from "./heroes.js";
+import { heroes, heroName } from "./heroes.js";
 import { createPhotoMode } from "./camera-mode.js";
 import { createEnvirons } from "./environs.js";
 import { createSolids } from "./solids.js";
+import { createInspector, describe, pick } from "./inspect.js";
+import { vents } from "./world.js";
 import { createHazardWalk, kinds } from "./hazards.js";
 import { createHazardView } from "./hazard-view.js";
 import {
@@ -722,6 +724,7 @@ const forest = createForest({
 const photoMode = createPhotoMode({
   canOpen: () => playing && !action,
   closeOthers: () => {
+    inspector.close();
     forest.close();
     stopAuto();
     keys.clear();
@@ -750,6 +753,7 @@ function updateScoreDetails() {
   }
 }
 function show(kind) {
+  inspector.close();
   forest.close();
   photoMode.close();
   $("overlay").classList.toggle("welcome", kind === "start");
@@ -895,6 +899,7 @@ function start(use) {
           camp: false,
           win: false,
         };
+  inspector.close();
   forest.reset(use ? saved : null);
   medals.length = 0;
   state.meals = use ? (saved?.meals ?? 3) : 3;
@@ -1146,7 +1151,8 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
   if (e.repeat) return;
   if (e.code === "Escape") {
-    if (playing && photoMode.open) photoMode.close();
+    if (playing && inspector.open) inspector.close();
+    else if (playing && photoMode.open) photoMode.close();
     else if (playing) {
       save();
       show("pause");
@@ -1181,9 +1187,11 @@ window.addEventListener("blur", () => {
   joy = { x: 0, y: 0 };
 });
 const cv = renderer.domElement;
+let tap = null;
 cv.addEventListener("pointerdown", (e) => {
   if (!playing || action) return;
   drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  tap = { x: e.clientX, y: e.clientY, at: performance.now() };
   cv.setPointerCapture(e.pointerId);
 });
 cv.addEventListener("pointermove", (e) => {
@@ -1194,8 +1202,218 @@ cv.addEventListener("pointermove", (e) => {
   drag.x = e.clientX;
   drag.y = e.clientY;
 });
-cv.addEventListener("pointerup", () => (drag = null));
+// A short press without dragging asks what is under the finger.
+cv.addEventListener("pointerup", (e) => {
+  const quick =
+    drag?.id === e.pointerId &&
+    tap &&
+    performance.now() - tap.at < 450 &&
+    Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10;
+  drag = tap = null;
+  if (quick && playing && !photoMode.open) inspectAt(e.clientX, e.clientY);
+});
 cv.addEventListener("pointercancel", () => (drag = null));
+const inspector = createInspector({
+  box: $("info"),
+  distance: (o) => Math.hypot(o.x - state.x, o.z - state.z),
+  mark: (item) => forest.point(item),
+  onOpen: () => {
+    forest.close();
+    sound.cue("pose");
+  },
+});
+const seen3 = new THREE.Vector3();
+function projectTap(x, y, z) {
+  seen3.set(x, y, z);
+  const depth = seen3.distanceTo(camera.position);
+  seen3.project(camera);
+  if (seen3.z < -1 || seen3.z > 1) return null;
+  return {
+    x: ((seen3.x + 1) / 2) * innerWidth,
+    y: ((1 - seen3.y) / 2) * innerHeight,
+    depth,
+    scale: innerHeight / 2 / Math.tan((camera.fov * Math.PI) / 360) / depth,
+  };
+}
+// True when a hillside stands between the camera and the object.
+function behindHill(o) {
+  const c = camera.position,
+    top = o.y + o.h * 0.8;
+  for (let i = 1; i < 14; i++) {
+    const k = i / 14,
+      x = c.x + (o.x - c.x) * k,
+      z = c.z + (o.z - c.z) * k;
+    if (height(x, z) > c.y + (top - c.y) * k + 0.2) return true;
+  }
+  return false;
+}
+function tappable() {
+  const list = forest.inspectables();
+  const near = (z, range = 34) => Math.abs(z - state.z) < range;
+  const put = (type, key, x, z, r, h, info, extra = {}) =>
+    near(z) &&
+    list.push({ type, key, x, y: height(x, z), z, r, h, info, ...extra });
+  const go = (label, ok, run = interact) => [
+    { label: ok ? label : label + "（再靠近）", off: !ok || !!action, run },
+  ];
+  hazardWalk.spots.forEach((h) =>
+    put("hazard", "h" + h.id, h.x, h.z, h.r, 0.5, () => describe("hazard", h)),
+  );
+  vents.forEach((v, i) =>
+    put("vent", "v" + i, pathX(v.z) + v.side, v.z, 1.4, 0.8, () =>
+      describe("vent"),
+    ),
+  );
+  trail.points.forEach((p, i) =>
+    put(
+      "task",
+      "t" + i,
+      p.x,
+      p.z,
+      0.75,
+      2.3,
+      () => describe("task", { index: i, task: state.task }),
+      {
+        actions: () =>
+          state.task === i ? go(stops[i].verb, trail.near(state)) : [],
+      },
+    ),
+  );
+  for (const p of pickups)
+    if (!p.got)
+      put("badge", "c" + p.z, p.x, p.z, 0.5, 1.4, () =>
+        p.got ? null : describe("badge"),
+      );
+  CAMPS.forEach((z, i) => {
+    const info = () =>
+      describe("camp", {
+        name: i ? "雲海平台營地" : "高山營地",
+        used: state[i ? "camp2" : "camp"],
+      });
+    const actions = () =>
+      go("休息補給", campNear() === i && !trail.near(state));
+    for (const [n, dx, dz, r, h] of i
+      ? [
+          [0, 4.6, -1, 1.5, 2.3],
+          [1, 7.4, -1, 1.5, 2.3],
+          [2, -7, -4, 3.2, 4.5],
+        ]
+      : [
+          [0, 5, 0, 1.7, 2.5],
+          [1, 5, 3, 0.9, 1.2],
+          [2, -7, -3, 3.2, 4.5],
+        ])
+      put(
+        "camp",
+        "k" + i + n,
+        pathX(z + (n === 2 ? dz : 0)) + dx,
+        z + dz,
+        r,
+        h,
+        info,
+        { actions },
+      );
+  });
+  put("cabin", "cabin", pathX(164) - 7, 164, 3.2, 4.5, () => describe("cabin"));
+  for (const s of stages)
+    put("sign", "s" + s.z, pathX(s.z) + 3.1, s.z, 0.95, 2.3, () =>
+      describe("sign", s),
+    );
+  put(
+    "summit",
+    "summit",
+    summitX,
+    summitZ,
+    1.5,
+    2.2,
+    () => describe("summit", state),
+    {
+      actions: () =>
+        state.win
+          ? []
+          : go("登頂", Math.hypot(state.x - summitX, state.z - summitZ) < 7),
+    },
+  );
+  put("waterfall", "fall", wx, wz, 2, 9, () => describe("waterfall"));
+  for (let i = 0; i < 26; i++) {
+    const z = -176 - i * 2.25;
+    put(
+      "ice",
+      "i" + i,
+      pathX(z) + (i % 2 ? 1 : -1) * (4.2 + (i % 5) * 1.3),
+      z,
+      0.8,
+      2.2,
+      () => describe("ice"),
+      { plain: true },
+    );
+  }
+  trunks.forEach(([x, , z, , tall], i) => {
+    if (near(z, 24) && Math.abs(x - state.x) < 24)
+      put(
+        "tree",
+        "w" + i,
+        x,
+        z,
+        0.16 * tall,
+        tall * 1.6,
+        () => describe("tree"),
+        { plain: true },
+      );
+  });
+  rocks.forEach(([x, , z, r, h], i) => {
+    if (r > 0.6 && near(z, 24) && Math.abs(x - state.x) < 24)
+      put(
+        "rock",
+        "o" + i,
+        x,
+        z,
+        r,
+        h * 1.3,
+        () => describe("rock", { low: h < 1 }),
+        { plain: true },
+      );
+  });
+  list.push({
+    type: "self",
+    key: "self",
+    r: 0.4,
+    h: 1.9,
+    get x() {
+      return player.position.x;
+    },
+    get y() {
+      return player.position.y;
+    },
+    get z() {
+      return player.position.z;
+    },
+    info: () =>
+      describe("self", {
+        name: heroName(look.hero, look.sex),
+        st: state.st,
+        water: state.water,
+        pace,
+      }),
+    actions: () => [
+      {
+        label: "喝水 " + state.bottles,
+        off: !state.bottles || !!action,
+        run: () => useSupply("drink"),
+      },
+      {
+        label: "吃飯糰 " + state.meals,
+        off: !state.meals || !!action,
+        run: () => useSupply("eat"),
+      },
+    ],
+  });
+  return list;
+}
+function inspectAt(x, y) {
+  camera.updateMatrixWorld();
+  inspector.show(pick(tappable(), { x, y }, projectTap, behindHill));
+}
 const js = $("joystick");
 let joyID = null;
 function joystick(e) {
@@ -1713,11 +1931,14 @@ function loop(now) {
   hudTimer += dt;
   if (hudTimer > 0.12) {
     hud();
+    if ($("duel").hidden) inspector.refresh();
+    else inspector.close();
     hudTimer = 0;
   }
   camera.updateMatrixWorld();
   team.frame(dt);
   forest.frame(now, dt);
+  inspector.frame();
   showMedal(now);
   sound.frame(dt, {
     playing,

@@ -11,6 +11,7 @@ import {
 import * as T from "three";
 import { cleanMessage, RANGE } from "./events.js";
 import { createBattle, createRivals, SCATTER_COST } from "./battle.js";
+import { describe } from "./inspect.js";
 import { createRaids, foodName, LIMIT } from "./raids.js";
 import { oval, group } from "./fauna.js";
 import { createWildlife, pinecone, distance } from "./wildlife.js";
@@ -326,9 +327,8 @@ export function createForest({
               : selected.name + " 喜歡" + fruit + "，果籃會自動配對。";
   }
   aim.onchange = () => updatePanel(performance.now());
-  $("gather").onclick = () => {
+  function gather(p = nearest()) {
     const now = performance.now(),
-      p = nearest(),
       s = state();
     if (!canAct() || distance(p, s) > 4 || now < p.ready) return;
     p.ready = now + 15000;
@@ -338,7 +338,8 @@ export function createForest({
     updatePanel(now);
     sound.cue("gather");
     tell("松果和綜合果籃已補充！");
-  };
+  }
+  $("gather").onclick = () => gather();
   function launch(event, source, now, senderName = "你") {
     const animal = event.target === "animal" ? wild.animals[event.id] : null;
     const target =
@@ -370,11 +371,11 @@ export function createForest({
     });
     return true;
   }
-  function use(kind) {
+  function use(kind, picked) {
     const now = performance.now(),
       s = state(),
       slot = kind === "feed" ? "berries" : "cones";
-    const choice = targets().find((o) => o.key === aim.value);
+    const choice = picked ?? targets().find((o) => o.key === aim.value);
     if (
       !canAct() ||
       busy() ||
@@ -824,7 +825,137 @@ export function createForest({
       if (Math.abs(r.z - state().z) < 6) list.push({ x: r.x, z: r.z, r: 0.36 });
     return list;
   }
+  // Things in the forest that can be tapped, with what can be done to them.
+  function inspectables() {
+    const s = state(),
+      list = [];
+    const live = (id) => targets().find((o) => o.key === id);
+    const actions = (id, food) => {
+      const choice = live(id),
+        off = !choice || !canAct() || busy();
+      const far = choice ? "" : "（太遠）";
+      const verbs = food
+        ? [
+            {
+              label: "餵" + food + far,
+              off: off || !s.berries,
+              run: () => use("feed", live(id)),
+            },
+            {
+              label: "丟松果" + far,
+              off: off || !s.cones,
+              run: () => use("toss", live(id)),
+            },
+          ]
+        : [];
+      return [
+        ...verbs,
+        {
+          label: "水果大戰" + far,
+          off: off || !s.berries,
+          run: () => smash(live(id)),
+        },
+      ];
+    };
+    const add = (type, id, root, r, h, info, act) =>
+      list.push({
+        type,
+        key: id,
+        r,
+        h,
+        get x() {
+          return root.position.x;
+        },
+        get y() {
+          return root.position.y;
+        },
+        get z() {
+          return root.position.z;
+        },
+        info,
+        actions: act,
+      });
+    for (const a of wild.animals)
+      if (a.root.visible)
+        add(
+          "animal",
+          "a" + a.id,
+          a.root,
+          a.girth * 1.1,
+          a.height,
+          () =>
+            describe("animal", {
+              name: a.name,
+              fed: s.fed.includes(a.name),
+              shot: shots().includes(a.name),
+            }),
+          () => actions("a" + a.id, favorites[a.name]),
+        );
+    for (const v of rivals)
+      if (v.root.visible)
+        add(
+          "rival",
+          "r" + v.id,
+          v.root,
+          0.5,
+          2,
+          () => describe("rival", v),
+          () => actions("r" + v.id),
+        );
+    for (const [id, m] of team.remote)
+      if (m.model.visible)
+        add(
+          "peer",
+          "p" + id,
+          m.model,
+          0.5,
+          2,
+          () => {
+            const p = party.peers.get(id);
+            return p ? describe("peer", p) : null;
+          },
+          () => actions("p" + id, "野莓"),
+        );
+    wild.patches.forEach((p, i) => {
+      if (!p.root.visible) return;
+      const wait = () => Math.ceil((p.ready - performance.now()) / 1000);
+      add(
+        "bush",
+        "b" + i,
+        p.root,
+        0.8,
+        0.8,
+        () => describe("bush", { wait: wait() }),
+        (d) => [
+          {
+            label:
+              d > 4
+                ? "採集（再靠近）"
+                : wait() > 0
+                  ? "再生中 " + wait() + " 秒"
+                  : "採集",
+            off:
+              d > 4 ||
+              wait() > 0 ||
+              !canAct() ||
+              (s.cones >= 12 && s.berries >= 12),
+            run: () => gather(p),
+          },
+        ],
+      );
+    });
+    return list;
+  }
+  const ring = label();
+  ring.className = "focus";
+  ring.hidden = true;
   return {
+    inspectables,
+    // Shows a small pointer above the object described on the card.
+    point(item) {
+      if (!item) return void (ring.hidden = true);
+      mark(ring, { position: item }, item.h + 0.35, "▼");
+    },
     popup,
     bodies,
     inFrame,

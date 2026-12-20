@@ -115,6 +115,14 @@
         </div>
       </section>
       <div id="countdown" hidden></div>
+      <section id="info" class="glass" aria-live="polite" hidden>
+        <div class="panelTitle">
+          <strong data-title></strong><span data-far></span
+          ><button aria-label="關閉說明" data-close-info>×</button>
+        </div>
+        <p data-text></p>
+        <div class="choices" data-actions></div>
+      </section>
       <div id="raid" class="glass" hidden>
         <div>
           <b id="raidText"></b>
@@ -161,7 +169,7 @@
           <span><kbd>W A S D</kbd> 移動</span><span><kbd>Shift</kbd> 跑步</span
           ><span><kbd>Space</kbd> 跳躍</span><span><kbd>E</kbd> 互動</span
           ><span><kbd>R</kbd> 喝水 <kbd>F</kbd> 吃飯</span
-          ><span><kbd>Q</kbd> 丟水果</span>
+          ><span>點物件 看功能</span>
         </div>
         <div class="actions">
           <button id="waterBtn" title="飲水 (R)">

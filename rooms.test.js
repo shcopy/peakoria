@@ -1,7 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Room, STALE, LISTED, tidy, ranked } from "./server/room.js";
-import { Party, listRooms, reasons, CAPACITY, makeCode } from "./online.js";
+import {
+  Party,
+  listRooms,
+  reasons,
+  CAPACITY,
+  makeCode,
+  PROTOCOL,
+} from "./online.js";
 
 const pose = (name = "小山", more = {}) => ({
   name,
@@ -35,7 +42,7 @@ function world() {
     const ws = { got: [], closed: 0, tag };
     w.say(ws, {
       t: "hello",
-      v: 1,
+      v: PROTOCOL,
       token: token(n),
       create: n === 1,
       pose: pose("山友" + n),
@@ -77,7 +84,7 @@ test("public rooms are listed with count and stage, and leave the list when priv
   assert.deepEqual(w.listed, { host: "山友1", count: 1, stage: 0 });
   const b = w.join(2);
   assert.equal(w.listed.count, 2);
-  w.say(a, { t: "pose", p: pose("山友1", { seq: 2, z: -100 }) });
+  w.say(a, { t: "pose", p: pose("山友1", { seq: 2, z: -400 }) });
   assert.equal(w.listed.stage, 4);
   w.say(b, { t: "public", on: false });
   assert.ok(w.listed, "only the host may change this");

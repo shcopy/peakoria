@@ -1,10 +1,9 @@
-import { CAPACITY, cleanName, validPose } from "../protocol.js";
+import { CAPACITY, PROTOCOL, cleanName, validPose } from "../protocol.js";
 import { acceptEvent } from "../events.js";
 import { stages } from "../world.js";
 
 // One hiking party. It knows nothing about Cloudflare, so tests can run it directly.
 export const STALE = 75000;
-export const VERSION = 1;
 const MAX_BANS = 50;
 const tokenOk = (t) => typeof t === "string" && /^[0-9a-f]{32}$/.test(t);
 const stageOf = (z) =>
@@ -75,7 +74,7 @@ export class Room {
   }
   hello(ws, m, tag) {
     if (this.members.has(ws)) return;
-    if (m.v !== VERSION) return this.end(ws, "outdated");
+    if (m.v !== PROTOCOL) return this.end(ws, "outdated");
     if (!tokenOk(m.token) || !validPose(m.pose)) return this.io.close(ws, 4400);
     let id = this.io.id(),
       blocked = [];

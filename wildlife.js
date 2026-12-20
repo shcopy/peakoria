@@ -1,3 +1,4 @@
+import { show } from "./cull.js";
 import * as T from "three";
 import { encounters } from "./events.js";
 import { oval, group, modelFor } from "./fauna.js";
@@ -88,12 +89,12 @@ export function createWildlife(scene, pathX, height) {
     });
   function frame(now, player) {
     for (const p of patches) {
-      p.root.visible = Math.abs(p.z - player.z) < 32;
+      show(p.root, Math.abs(p.z - player.z) < 32);
       p.fruit.visible = p.ready <= now;
     }
     for (const a of animals) {
       const { root, x, z, side, head, tail, id, name } = a;
-      root.visible = Math.abs(z - player.z) < 34 || !!a.rush || !!a.raid;
+      show(root, Math.abs(z - player.z) < 34 || !!a.rush || !!a.raid);
       if (!root.visible) continue;
       const t = now * 0.001 + id * 2.1,
         remaining = Math.max(0, (a.until - now) / 1000);

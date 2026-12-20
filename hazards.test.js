@@ -4,7 +4,7 @@ import { hazards, kinds, hurt, FLOOR, createHazardWalk } from "./hazards.js";
 import { stops } from "./adventure.js";
 import { encounters } from "./events.js";
 import { rivalList } from "./battle.js";
-import { vents, VENT_RADIUS, START, SUMMIT } from "./world.js";
+import { vents, VENT_RADIUS, START, SUMMIT, onBridge } from "./world.js";
 const path = (z) =>
   17 * Math.sin((160 - z) * 0.028) + 5 * Math.sin((160 - z) * 0.061);
 const find = (walk, kind) => walk.spots.find((h) => h.kind === kind);
@@ -25,8 +25,7 @@ test("every hazard leaves a way past and keeps clear of tasks, bridges and vents
       assert.ok(Math.abs(z - h.z) > 1.5, tag + " rival");
     for (const [a, z] of encounters)
       assert.ok(Math.abs(z - h.z) > h.r, tag + " " + a);
-    assert.ok(h.z < 37 || h.z > 56, tag + " bridge");
-    assert.ok(h.z < -351 || h.z > -299, tag + " bridge");
+    assert.ok(!onBridge(h.z - 3) && !onBridge(h.z + 3), tag + " bridge");
     if (i) assert.ok(hazards[i - 1].z - h.z > 3.5, tag + " spacing");
   });
 });

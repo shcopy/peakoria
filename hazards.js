@@ -1,4 +1,5 @@
 // Ground hazards on the trail. Rules only, so tests can run them.
+import { hazardSpots } from "./route.js";
 export const kinds = {
   rock: { name: "絆腳石", icon: "🪨", loss: 6, slow: 0.35, hold: 0.6 },
   trap: {
@@ -14,35 +15,7 @@ export const kinds = {
   sand: { name: "流沙", icon: "⏳", loss: 3, drain: 7, slow: 0.4, pull: 0.2 },
 };
 export const FLOOR = 5;
-// [kind, z, metres from the trail centre, radius]
-export const hazards = [
-  ["puddle", 148, 0.9, 0.9],
-  ["rock", 137, -0.3, 0.55],
-  ["mud", 117.5, -1, 1.2],
-  ["trap", 112, 0.9, 0.8],
-  ["puddle", 99, 0.2, 1.1],
-  ["rock", 95, 1.3, 0.6],
-  ["mud", 85, 0.8, 1.3],
-  ["trap", 66, -0.2, 0.8],
-  ["rock", 60, 1.2, 0.6],
-  ["puddle", 31, -0.9, 1.1],
-  ["mud", 26, 0.7, 1.3],
-  ["trap", 4, 0.9, 0.8],
-  ["rock", -5, -0.4, 0.6],
-  ["sand", -26, -0.9, 1.4],
-  ["rock", -42, 0.9, 0.6],
-  ["trap", -57.5, 0, 0.8],
-  ["sand", -97.5, 0.9, 1.4],
-  ["mud", -111.5, -0.8, 1.3],
-  ["trap", -129, 0.8, 0.8],
-  ["sand", -134, -0.8, 1.4],
-  ["rock", -163, 0.3, 0.6],
-  ["puddle", -184.5, 0.9, 1],
-  ["rock", -219.5, 0.2, 0.6],
-  ["trap", -231.5, -0.9, 0.8],
-  ["trap", -354.5, 0.2, 0.8],
-  ["rock", -374, -0.9, 0.6],
-].map(([kind, z, side, r], id) => ({ id, kind, z, side, r }));
+export const hazards = hazardSpots;
 
 export const hurt = (st, loss) => Math.min(st, Math.max(FLOOR, st - loss));
 

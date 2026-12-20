@@ -1,5 +1,11 @@
 import { acceptEvent, validEvent } from "./events.js";
-import { CAPACITY, validCode, cleanName, validPose } from "./protocol.js";
+import {
+  CAPACITY,
+  PROTOCOL,
+  validCode,
+  cleanName,
+  validPose,
+} from "./protocol.js";
 export * from "./protocol.js";
 
 // Every message passes through this server, so hikers never connect to each other.
@@ -135,7 +141,7 @@ export class Party {
         if (!live()) return ws.close();
         raw({
           t: "hello",
-          v: 1,
+          v: PROTOCOL,
           token: this.token,
           create,
           isPublic: this.isPublic,

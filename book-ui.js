@@ -1,4 +1,5 @@
 import { achievements, clock, sortLog, unlocked } from "./book.js";
+import { ROUTE } from "./route.js";
 import { heroName, sexMark } from "./heroes.js";
 
 const node = (tag, text, className) => {
@@ -8,7 +9,8 @@ const node = (tag, text, className) => {
   return el;
 };
 let tab = "medals",
-  order = "time";
+  order = "time",
+  route = ROUTE;
 function choices(options, current, pick, className) {
   const row = node("div", "", className);
   for (const [key, text] of options) {
@@ -36,6 +38,23 @@ function logTable(log, redraw) {
       "sorts",
     ),
   );
+  const older = log.some((e) => e.route !== ROUTE);
+  if (older)
+    box.append(
+      choices(
+        [
+          [ROUTE, "新路線"],
+          [1, "舊路線"],
+        ],
+        route,
+        (key) => {
+          route = key;
+          redraw();
+        },
+        "sorts",
+      ),
+    );
+  log = log.filter((e) => e.route === (older ? route : ROUTE));
   if (!log.length)
     box.append(node("p", "還沒有紀錄。登頂後會記下你和同隊山友的成績。"));
   sortLog(log, order).forEach((e, i) => {
@@ -72,6 +91,7 @@ export function renderBook(container, book, back) {
     ["登頂次數", d.summits + " 次"],
     ["最快登頂", d.best === null ? "尚無紀錄" : clock(d.best)],
     ["單趟最高分", d.top + " 分"],
+    ...(d.oldBest === null ? [] : [["舊路線最快", clock(d.oldBest)]]),
   ]) {
     const cell = node("div");
     cell.append(node("small", label), node("b", value));

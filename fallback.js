@@ -1,3 +1,4 @@
+import { SUMMIT, onBridge } from "./route.js";
 import * as T from "three";
 export function createCanvasRenderer(read) {
   const canvas = document.createElement("canvas"),
@@ -196,7 +197,7 @@ export function createCanvasRenderer(read) {
     };
     flush(patches);
     for (
-      let z = Math.max(-392, Math.floor(cz) - 64);
+      let z = Math.max(SUMMIT - 7, Math.floor(cz) - 64);
       z <= Math.min(179, cz + 64);
       z++
     ) {
@@ -210,7 +211,7 @@ export function createCanvasRenderer(read) {
         strip(nx - 2.3, z + 1),
       ];
       if (pts.some((p) => !p)) continue;
-      const bridge = (z >= 39 && z <= 54) || (z >= -349 && z <= -301);
+      const bridge = onBridge(z);
       const tone =
         { snow: "#cfe0ea", lava: "#5b4743", star: "#7a78b4" }[zoneAt(z)] ??
         "#b69c74";

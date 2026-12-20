@@ -50,7 +50,7 @@ test("do not render control characters or invalid coordinates", () => {
   assert.ok(validPose(pose));
   for (const patch of [
     { x: NaN },
-    { z: -400 },
+    { z: -1400 },
     { a: Infinity },
     { gait: 3 },
     { win: "yes" },
@@ -175,7 +175,13 @@ test("patrol timing, interruption, refill and delivery reward are sequential and
   s.elapsed = 0.67;
   press();
   assert.equal(completed(s), 4);
+  tryTask(s, true, 2);
+  assert.equal(completed(s), 5);
+  press();
+  assert.equal(completed(s), 5, "outside the green zone");
   s.elapsed = 0;
+  press();
+  assert.equal(completed(s), 6);
   press();
   assert.equal(s.task, stops.length);
   assert.equal(completed(s), QUESTS);

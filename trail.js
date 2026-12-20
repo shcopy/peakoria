@@ -60,6 +60,22 @@ export function createTrail(scene, pathX, height, cube, mat) {
       cube(0.46, 0.5, 0.46, orange, 0, 2, 0, site);
       cube(0.6, 0.1, 0.6, dark, 0, 2.3, 0, site);
     } else if (i === 5) {
+      for (const [x, z, h] of [
+        [0, 0, 0.8],
+        [-0.45, 0.2, 0.5],
+        [0.42, -0.1, 0.6],
+      ])
+        cube(0.5, h, 0.5, dark, x, h / 2, z, site);
+      cube(0.22, 0.16, 0.22, orange, 0, 0.86, 0, site);
+      cube(0.16, 0.12, 0.16, orange, 0.42, 0.65, -0.1, site);
+    } else if (i === 6) {
+      cube(0.3, 1.2, 0.3, timber, 0, 0.6, 0, site);
+      plank = new T.Group();
+      site.add(plank);
+      plank.position.y = 1.25;
+      cube(1.1, 0.13, 0.13, orange, 0, 0, 0, plank);
+      cube(0.13, 0.6, 0.13, ivory, 0, 0, 0, plank);
+    } else if (i === 7) {
       cube(1, 0.7, 1, stone, 0, 0.35, 0, site);
       plank = new T.Group();
       site.add(plank);

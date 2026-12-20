@@ -1,20 +1,6 @@
-// Route layout, zone rules and weather. No rendering here, so tests can run it.
-export const START = 160;
-export const SUMMIT = -385;
-export const CAMPS = [-80, -145];
-export const stages = [
-  ["登山口", 160, "前往迷霧森林", "沿著山徑與黃色路標前進。"],
-  ["迷霧森林", 104, "穿越瀑布峽谷", "注意視野，跟隨山徑。"],
-  ["瀑布峽谷", 47, "挑戰絕壁山徑", "穿越木橋，向前探索。"],
-  ["絕壁山徑", -12, "前往高山營地", "坡度提高，記得補充體力。"],
-  ["高山營地", -80, "前往雲海平台", "按 E 使用營地補給。"],
-  ["雲海平台", -145, "穿越冰晶雪原", "最後一處營地，按 E 補給再出發。"],
-  ["冰晶雪原", -185, "闖過熔岩峽谷", "地面結冰會滑行，提早轉向。"],
-  ["熔岩峽谷", -245, "走上風之天橋", "火口發亮就繞開，別站在上面。"],
-  ["風之天橋", -310, "尋找星空神殿", "側風會推人，偏離橋面會變慢。"],
-  ["星空神殿", -358, "登上天頂星台", "天色已暗，跟著星燈前進。"],
-  ["天頂星台", SUMMIT, "抵達山頂！", "與三角點互動完成登頂。"],
-].map(([name, z, next, desc]) => ({ name, z, next, desc }));
+// Zone looks, weather and ground rules. No rendering here, so tests can run it.
+import { zoneAt, edges, onSheet, vents, pathX } from "./route.js";
+export * from "./route.js";
 
 // tint multiplies the grass texture, so snow needs values far above one.
 export const zones = {
@@ -34,14 +20,6 @@ export const zones = {
     hsl: [236, 28, 34],
   },
 };
-const edges = [
-  ["snow", -172],
-  ["lava", -236],
-  ["bridge", -300],
-  ["star", -350],
-];
-export const zoneAt = (z) =>
-  edges.findLast(([, start]) => z <= start)?.[0] ?? "forest";
 // Blend colours over a few metres to avoid a hard seam across the trail.
 export function tintAt(z, grass) {
   const near = [-6, -3, 0, 3, 6].map((d) => zones[zoneAt(z + d)].tint ?? grass);
@@ -130,18 +108,7 @@ export function nextWeather(z, current, roll) {
     : current;
 }
 
-// Vents glow first and erupt later. Offsets are measured from the trail centre.
-export const vents = [
-  [-242, -1.1],
-  [-249, 1.2],
-  [-255, 0],
-  [-261, -1.3],
-  [-267, 1],
-  [-273, -0.4],
-  [-280, 1.3],
-  [-286, -1.2],
-  [-293, 0.3],
-].map(([z, side], i) => ({ z, side, phase: i * 1.37 }));
+// Vents glow first and erupt later.
 export const VENT_RADIUS = 1.35;
 export function ventAt(vent, time) {
   const t = (((time + vent.phase) % 3.6) + 3.6) % 3.6;
@@ -149,13 +116,25 @@ export function ventAt(vent, time) {
   if (t < 2.5) return { state: "warn", k: t - 1.5 };
   return { state: "erupt", k: Math.sin(((t - 2.5) / 1.1) * Math.PI) };
 }
+// Whether someone walking uphill should wait for the vent ahead to die down.
+export function ventAhead(x, z, time) {
+  return vents.some((v) => {
+    const ahead = z - v.z;
+    if (ahead < 1.2 || ahead > 3.4) return false;
+    if (Math.abs(pathX(v.z) + v.side - x) > VENT_RADIUS + 0.5) return false;
+    const { state, k } = ventAt(v, time);
+    return state === "erupt" || (state === "warn" && k > 0.15);
+  });
+}
+export const passedLava = (z) => z < edges.bridge - 1 && z > edges.bridge - 20;
 export const gust = (time) =>
-  3 * Math.sin(time * 0.9) * (0.55 + 0.45 * Math.sin(time * 0.37));
+  3.8 * Math.sin(time * 0.9) * (0.55 + 0.45 * Math.sin(time * 0.37));
 // Off the planks on the bridge, hikers scramble over loose rock.
 export const terrainSpeed = (z, off) =>
-  zoneAt(z) === "bridge" && Math.abs(off) > 2.6 ? 0.5 : 1;
+  zoneAt(z) === "bridge" && Math.abs(off) > 2.6 ? 0.5 : onSheet(z) ? 1.3 : 1;
 export function glide(velocity, want, z, dt) {
-  const k = zoneAt(z) === "snow" ? 1 - Math.exp(-dt * 2.1) : 1;
+  const k =
+    zoneAt(z) === "snow" ? 1 - Math.exp(-dt * (onSheet(z) ? 1 : 2.1)) : 1;
   velocity.x += (want.x - velocity.x) * k;
   velocity.z += (want.z - velocity.z) * k;
   return velocity;

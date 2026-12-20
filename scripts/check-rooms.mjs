@@ -1,6 +1,6 @@
 // Meets itself in a private room on a running site: node scripts/check-rooms.mjs <url>
 import { randomBytes } from "node:crypto";
-import { makeCode } from "../protocol.js";
+import { makeCode, PROTOCOL } from "../protocol.js";
 
 const site = new URL(process.argv[2] ?? "http://localhost:8787").origin,
   code = makeCode();
@@ -59,7 +59,7 @@ function join(name, create) {
   return ready.then(async () => {
     send({
       t: "hello",
-      v: 1,
+      v: PROTOCOL,
       token: randomBytes(16).toString("hex"),
       create,
       isPublic: false,

@@ -1,3 +1,4 @@
+import { taskSpots } from "./route.js";
 export const SUPPLIES = {
   drink: {
     item: "bottles",
@@ -25,56 +26,57 @@ export function replenish(state, type) {
   return gain;
 }
 // A task index records the next interaction, including the delivery pickup.
-export const stops = [
+const quests = [
   {
-    z: 122,
-    side: 1,
     name: "修復林道路標",
     verb: "校正路標",
     timing: true,
     goal: "看準指針進入綠區時按互動。",
   },
   {
-    z: 71,
-    side: -1,
     name: "山泉取水",
     verb: "開始取水",
     working: "正在取水",
     goal: "啟動取水後，在泉邊停留 2 秒。",
   },
   {
-    z: -20,
-    side: 1,
     name: "營地運補",
     verb: "領取補給箱",
     goal: "領取補給箱，送往高山營地。",
   },
   {
-    z: -80,
-    side: -1,
     name: "送達高山營地",
     verb: "交付補給箱",
     goal: "把補給箱交到營地的橘旗。",
   },
   {
-    z: -214,
-    side: -1,
     name: "點亮雪地信號燈",
     verb: "點燃信號燈",
     working: "正在生火",
     goal: "啟動後在燈旁停留 2 秒，小心打滑。",
   },
   {
-    z: -362,
-    side: 1,
+    name: "採集火山岩",
+    verb: "採集岩樣",
+    working: "正在採集",
+    goal: "啟動後在岩堆旁停留 2 秒，注意附近火口。",
+  },
+  {
+    name: "固定天橋繩索",
+    verb: "拉緊繩索",
+    timing: true,
+    goal: "看準指針進入綠區時按互動。",
+  },
+  {
     name: "校準星盤",
     verb: "對準星盤",
     timing: true,
     goal: "看準指針進入綠區時按互動。",
   },
 ];
-export const completed = (s) => [0, 1, 2, 2, 3, 4, 5][s.task];
-export const QUESTS = 5;
+export const stops = quests.map((q, i) => ({ ...q, ...taskSpots[i] }));
+export const completed = (s) => [0, 1, 2, 2, 3, 4, 5, 6, 7][s.task];
+export const QUESTS = 7;
 export const align = (t) => 0.5 + 0.5 * Math.sin(t * 2.35);
 export const inZone = (t) => Math.abs(align(t) - 0.5) <= 0.2;
 export function tryTask(s, near, dt = 0, press = false) {
@@ -121,6 +123,21 @@ export function tryTask(s, near, dt = 0, press = false) {
       s.st = Math.min(100, s.st + 30);
       return "信號燈點亮了！體力 +30，飯糰 × 2";
     case 5:
+      s.filling = true;
+      s.fill = (s.fill || 0) + dt;
+      if (s.fill < 2) return;
+      s.fill = 0;
+      s.filling = false;
+      s.task++;
+      s.bottles += 2;
+      s.water = Math.min(100, s.water + 40);
+      return "岩樣採集完成！水分 +40，飲水 × 2";
+    case 6:
+      if (!inZone(s.elapsed)) return "等指針進入綠色範圍，再按互動";
+      s.task++;
+      s.meals += 2;
+      return "天橋繩索固定好了！飯糰 × 2";
+    case 7:
       if (!inZone(s.elapsed)) return "等指針進入綠色範圍，再按互動";
       s.task++;
       s.st = 100;

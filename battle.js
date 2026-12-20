@@ -2,7 +2,7 @@ import * as T from "three";
 import { oval, group } from "./fauna.js";
 import { favorites, makeFruit, juice } from "./fruit.js";
 import { hiker } from "./hiker.js";
-import { SUMMIT } from "./world.js";
+import { SUMMIT, rivalSpots } from "./world.js";
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const HEARTS = 3;
@@ -14,7 +14,7 @@ const FLOOR = 10;
 export function contest(animals, spot, seed) {
   const runners = animals
     .map((a) => ({ a, d: flat(a, spot) }))
-    .filter(({ d }) => d < 46)
+    .filter(({ d }) => d < 72)
     .sort((m, n) => m.d - n.d || m.a.id - n.a.id)
     .slice(0, 3)
     .map(({ a }) => a);
@@ -36,12 +36,14 @@ export const dodged = (body, jump, spot) =>
   flat(body, spot) > 1.05 || jump > 0.55;
 
 export const rivalList = [
-  ["阿岳", 133, 2, 4, 0],
-  ["小嵐", 10, 1, 3, 1],
-  ["石頭伯", -62, 2, 0, 0],
-  ["雪兒", -199, 6, 1, 1],
-  ["星野", -336, 7, 3, 2],
-];
+  ["阿岳", 2, 4, 0],
+  ["小嵐", 1, 3, 1],
+  ["石頭伯", 2, 0, 0],
+  ["雪兒", 6, 1, 1],
+  ["阿焰", 4, 2, 0],
+  ["小風", 3, 1, 2],
+  ["星野", 7, 3, 2],
+].map(([name, ...look], i) => [name, rivalSpots[i], ...look]);
 export function createRivals(scene, pathX, height) {
   return rivalList.map(([name, z, hero, color, sex], id) => {
     const root = hiker(color, hero, sex),

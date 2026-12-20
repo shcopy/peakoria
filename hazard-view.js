@@ -1,3 +1,4 @@
+import { show } from "./cull.js";
 import * as T from "three";
 import { kinds } from "./hazards.js";
 import { makeFruit } from "./fruit.js";
@@ -154,7 +155,7 @@ export function createHazardView(scene, walk, surface, mat) {
     items,
     update(z, time, t) {
       for (const { h, root, moving, cover, jaws } of items) {
-        root.visible = Math.abs(h.z - z) < 55;
+        show(root, Math.abs(h.z - z) < 55);
         if (!root.visible) continue;
         if (cover) {
           const set = walk.ready(h, time);

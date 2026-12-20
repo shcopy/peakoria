@@ -44,6 +44,8 @@ export const taskUse = [
   "按互動背起箱子，送到高山營地的橘旗。",
   "把補給箱交到這裡，體力全滿並得 2 個飯糰。",
   "按互動後在燈旁停留 2 秒。完成恢復 30 點體力，得 2 個飯糰。",
+  "按互動後在岩堆旁停留 2 秒。完成恢復 40 點水分，得 2 瓶水。",
+  "看準指針進入綠區時按互動。完成得 2 個飯糰。",
   "看準指針進入綠區時按互動。完成後體力全滿。",
 ];
 // Returns { icon, title, text } for every kind of object on the mountain.
@@ -119,7 +121,7 @@ export function describe(type, d = {}) {
       return {
         icon: "✦",
         title: "山徑徽章",
-        text: "走近就會自動收集。一趟集滿 8 枚可達成「徽章收藏家」。",
+        text: "走近就會自動收集。一趟集滿 12 枚可達成「徽章收藏家」。",
       };
     case "camp":
       return {

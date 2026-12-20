@@ -82,36 +82,38 @@ export function fir(i) {
   }
   return c;
 }
-export function woodland(scene, trunks, images) {
-  images.forEach((img, i) => {
+export function woodland(images) {
+  const materials = images.map((img) => {
     const tex = new T.CanvasTexture(img);
     tex.colorSpace = T.SRGBColorSpace;
-    const m = new T.MeshStandardMaterial({
+    return new T.MeshStandardMaterial({
       map: tex,
       alphaTest: 0.41,
       side: T.DoubleSide,
       roughness: 1,
     });
-    const points = trunks.filter((t, k) => k % images.length === i);
-    const trees = new T.InstancedMesh(
-        new T.PlaneGeometry(1, 1),
-        m,
-        points.length * 3,
-      ),
-      tmp = new T.Object3D();
-    points.forEach(([x, y, z, , s], j) => {
-      const h = s * 2.85;
-      tmp.position.set(x, y - s * 0.5 + h * 0.5, z);
-      tmp.scale.set(h * 0.52, h, 1);
-      for (let k = 0; k < 3; k++) {
-        tmp.rotation.y = j * 2.72 + (k * Math.PI) / 3;
-        tmp.updateMatrix();
-        trees.setMatrixAt(j * 3 + k, tmp.matrix);
-      }
-    });
-    trees.castShadow = trees.receiveShadow = true;
-    scene.add(trees);
   });
+  const leaf = new T.PlaneGeometry(1, 1),
+    tmp = new T.Object3D();
+  // Builds the crowns for one stretch of forest.
+  return (trunks) =>
+    materials.flatMap((m, i) => {
+      const points = trunks.filter((t, k) => k % materials.length === i);
+      if (!points.length) return [];
+      const trees = new T.InstancedMesh(leaf, m, points.length * 3);
+      points.forEach(([x, y, z, , s], j) => {
+        const h = s * 2.85;
+        tmp.position.set(x, y - s * 0.5 + h * 0.5, z);
+        tmp.scale.set(h * 0.52, h, 1);
+        for (let k = 0; k < 3; k++) {
+          tmp.rotation.y = j * 2.72 + (k * Math.PI) / 3;
+          tmp.updateMatrix();
+          trees.setMatrixAt(j * 3 + k, tmp.matrix);
+        }
+      });
+      trees.castShadow = trees.receiveShadow = true;
+      return [trees];
+    });
 }
 export function ridges(scene) {
   const geo = new T.PlaneGeometry(1, 1, 192, 32),

@@ -1,11 +1,12 @@
 // The handbook outlives a single journey. It is kept apart from the trail save.
 import { zodiac } from "./events.js";
 import { favorites } from "./fruit.js";
+import { ROUTE, badges } from "./route.js";
 
 const KEY = "peakoria-book-v1";
 const species = Object.keys(favorites);
-export const FAST = 120;
-export const BADGES = 8;
+export const FAST = 360;
+export const BADGES = badges.length;
 const LOG = 60;
 const flag = (id) => (d) => [d.flags.includes(id) ? 1 : 0, 1];
 // The index is the title ID on the network. Append only, never reorder.
@@ -21,7 +22,7 @@ export const achievements = [
     id: "patrol",
     icon: "🧭",
     name: "山林守護者",
-    hint: "在一趟旅程完成五項巡山任務",
+    hint: "在一趟旅程完成七項巡山任務",
     progress: flag("patrol"),
   },
   {
@@ -63,8 +64,11 @@ export const achievements = [
     id: "fast",
     icon: "⚡",
     name: "疾風行者",
-    hint: FAST + " 秒內登頂",
-    progress: (d) => [d.best !== null && d.best <= FAST ? 1 : 0, 1],
+    hint: FAST / 60 + " 分鐘內登頂",
+    progress: (d) => [
+      (d.best !== null && d.best <= FAST) || d.flags.includes("fast") ? 1 : 0,
+      1,
+    ],
   },
   {
     id: "lava",
@@ -130,7 +134,7 @@ export const achievements = [
     progress: (d) => [d.guards, 10],
   },
 ];
-const flags = ["patrol", "badges", "lava", "party"];
+const flags = ["patrol", "badges", "lava", "party", "fast"];
 const count = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
 const pick = (list, v) =>
   Array.isArray(v) ? list.filter((x) => v.includes(x)) : [];
@@ -156,16 +160,22 @@ function cleanEntry(e) {
     at: e.at,
     own: e.own === true,
     party: e.party === true,
+    // Entries written before routes were numbered belong to the first one.
+    route: e.route === ROUTE ? ROUTE : 1,
   };
 }
 const reached = (a, d) => {
   const [n, max] = a.progress(d);
   return n >= max;
 };
+const seconds = (v) => (Number.isFinite(v) && v > 0 ? v : null);
 export function cleanBook(raw) {
   const d = {
     summits: count(raw?.summits),
-    best: Number.isFinite(raw?.best) && raw.best > 0 ? raw.best : null,
+    route: ROUTE,
+    best: raw?.route === ROUTE ? seconds(raw.best) : null,
+    // Best time on the first, shorter route.
+    oldBest: raw?.route === ROUTE ? seconds(raw.oldBest) : seconds(raw?.best),
     top: count(raw?.top),
     shares: count(raw?.shares),
     duels: count(raw?.duels),
@@ -178,7 +188,13 @@ export function cleanBook(raw) {
       .slice(-LOG),
     fed: pick(species, raw?.fed),
     shots: pick(species, raw?.shots),
-    flags: pick(flags, raw?.flags),
+    flags: pick(flags, [
+      ...(Array.isArray(raw?.flags) ? raw.flags : []),
+      // An earlier "fast" medal is kept, although its time no longer counts.
+      ...(raw?.route !== ROUTE && (seconds(raw?.best) ?? 999) <= 120
+        ? ["fast"]
+        : []),
+    ]),
     title: "",
   };
   const a = achievements.find((a) => a.id === raw?.title);
@@ -247,7 +263,7 @@ export function createBook(storage, onUnlock = () => {}) {
           e.name === entry.name &&
           Math.abs(e.time - entry.time) < 0.01,
       );
-      if (!known) update((d) => d.log.push(entry), true);
+      if (!known) update((d) => d.log.push({ ...entry, route: ROUTE }), true);
       return !known;
     },
     shared: () => update((d) => d.shares++),
@@ -264,8 +280,10 @@ export function createBook(storage, onUnlock = () => {}) {
       update((d) => {
         if (Array.isArray(saved.fed)) d.fed.push(...saved.fed);
         if (saved.win) d.summits = Math.max(1, d.summits);
-        if (saved.task >= 6) d.flags.push("patrol");
-        if (saved.coins >= BADGES) d.flags.push("badges");
+        if (saved.task >= (saved.route === ROUTE ? 8 : 6))
+          d.flags.push("patrol");
+        if (saved.coins >= (saved.route === ROUTE ? BADGES : 8))
+          d.flags.push("badges");
       }, true);
     },
     summit({ elapsed, party, points = 0 }) {

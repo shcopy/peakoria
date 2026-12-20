@@ -4,6 +4,8 @@ import { renderBook } from "./book-ui.js";
 import { heroPicker } from "./hero-ui.js";
 import { heroes, heroName } from "./heroes.js";
 import { createPhotoMode } from "./camera-mode.js";
+import { show as reveal } from "./cull.js";
+import { crystals } from "./environs.js";
 import { createEnvirons } from "./environs.js";
 import { createSolids } from "./solids.js";
 import { createInspector, describe, pick } from "./inspect.js";
@@ -23,6 +25,16 @@ import {
   gust,
   CAMPS,
   SUMMIT,
+  START,
+  ROUTE,
+  edges,
+  pathX,
+  bridges,
+  onBridge,
+  badges as badgeSpots,
+  carrySave,
+  ventAhead,
+  passedLava,
 } from "./world.js";
 import { createForest } from "./forest.js";
 import {
@@ -107,8 +119,6 @@ sun.shadow.camera.bottom = -32;
 sun.shadow.camera.far = 240;
 sun.shadow.bias = -0.0003;
 scene.add(sun, sun.target);
-const pathX = (z) =>
-  Math.sin((160 - z) * 0.028) * 17 + Math.sin((160 - z) * 0.061) * 5;
 const base = (z) =>
   Math.max(0, (160 - z) * 0.19) + 2 * Math.sin((160 - z) * 0.033);
 function height(x, z) {
@@ -139,15 +149,20 @@ function mesh(g, m, x = 0, y = 0, z = 0, parent = scene, cast = true) {
   return o;
 }
 const moss = texture();
-moss.repeat.set(45, 143);
+moss.repeat.set(45, 334);
 const soil = mat(0x527b54, {
   vertexColors: true,
   map: moss,
   flatShading: false,
 });
-const ground = new THREE.PlaneGeometry(230, 710, 140, 400);
+// The plane reaches past both ends, so the ridges always stand on it.
+const LOW = 230,
+  HIGH = SUMMIT - 90,
+  ROWS = 840,
+  COLS = 140;
+const ground = new THREE.PlaneGeometry(230, LOW - HIGH, COLS, ROWS);
 ground.rotateX(-Math.PI / 2);
-ground.translate(0, 0, -115);
+ground.translate(0, 0, (LOW + HIGH) / 2);
 const pos = ground.attributes.position;
 const colors = [];
 const green = new THREE.Color(),
@@ -159,12 +174,49 @@ for (let i = 0; i < pos.count; i++) {
   green.set(palette[Math.floor(rand() * palette.length)]);
   const grass = [0.74 + green.r, 0.52 + green.g, 0.48 + green.b];
   const shade = 0.92 + rand() * 0.16;
-  colors.push(...(z > -160 ? grass : tintAt(z, grass).map((c) => c * shade)));
+  colors.push(
+    ...(z > edges.snow + 8 ? grass : tintAt(z, grass).map((c) => c * shade)),
+  );
 }
 ground.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
 ground.computeVertexNormals();
 soil.color.set(0xffffff);
-mesh(ground, soil, 0, 0, 0, scene, false);
+// Only the stretch around the hiker is drawn. Normals come from the whole slope.
+const stretches = [];
+const keep = (object, from, to) => stretches.push({ object, from, to });
+const BAND = 42;
+const band = [];
+for (let r = 0; r < BAND; r++)
+  for (let c = 0; c < COLS; c++) {
+    const a = r * (COLS + 1) + c,
+      b = a + COLS + 1;
+    band.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+for (let r = 0; r < ROWS; r += BAND) {
+  const part = new THREE.BufferGeometry(),
+    first = r * (COLS + 1),
+    count = (BAND + 1) * (COLS + 1);
+  for (const name of ["position", "normal", "uv", "color"]) {
+    const { array, itemSize } = ground.attributes[name];
+    part.setAttribute(
+      name,
+      new THREE.BufferAttribute(
+        array.slice(first * itemSize, (first + count) * itemSize),
+        itemSize,
+      ),
+    );
+  }
+  part.setIndex(band);
+  const step = (LOW - HIGH) / ROWS;
+  // Row zero of a rotated plane is its far, uphill end.
+  keep(
+    mesh(part, soil, 0, 0, 0, scene, false),
+    HIGH + (r + BAND) * step,
+    HIGH + r * step,
+  );
+}
+const ROUTE_STEPS = (180 - SUMMIT + 10) * 2,
+  TREES = 2500;
 const pathTint = {
   snow: [1.5, 1.9, 3.4],
   lava: [0.5, 0.4, 0.5],
@@ -173,7 +225,7 @@ const pathTint = {
 const routeC = [],
   routeV = [],
   routeI = [];
-for (let i = 0; i <= 1150; i++) {
+for (let i = 0; i <= ROUTE_STEPS; i++) {
   const z = 180 - i * 0.5,
     x = pathX(z),
     w = 2.3 + Math.sin(z * 0.1) * 0.25;
@@ -181,7 +233,7 @@ for (let i = 0; i <= 1150; i++) {
     routeC.push(...(pathTint[zoneAt(z)] ?? [1, 1, 1]));
     routeV.push(x + side * w, height(x + side * w, z) + 0.07, z);
   }
-  if (i < 1150) {
+  if (i < ROUTE_STEPS) {
     const a = i * 2;
     routeI.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
   }
@@ -191,7 +243,7 @@ pg.setAttribute("position", new THREE.Float32BufferAttribute(routeV, 3));
 pg.setAttribute("color", new THREE.Float32BufferAttribute(routeC, 3));
 pg.setIndex(routeI);
 const coordinates = [];
-for (let i = 0; i <= 1150; i++) coordinates.push(0, i / 9, 1, i / 9);
+for (let i = 0; i <= ROUTE_STEPS; i++) coordinates.push(0, i / 9, 1, i / 9);
 pg.setAttribute("uv", new THREE.Float32BufferAttribute(coordinates, 2));
 pg.computeVertexNormals();
 mesh(
@@ -220,19 +272,38 @@ function instances(geo, material, data) {
   });
   im.castShadow = true;
   im.receiveShadow = true;
-  scene.add(im);
   return im;
+}
+// Splits scattered things into stretches of trail, so distant ones are skipped.
+const REACH = 85;
+function scatter(data, build) {
+  const groups = new Map();
+  for (const v of data) {
+    const k = Math.floor(v[2] / REACH);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(v);
+  }
+  for (const [k, list] of groups)
+    for (const object of [build(list)].flat()) {
+      scene.add(object);
+      keep(object, (k + 1) * REACH, k * REACH);
+    }
+}
+function showStretches(z) {
+  // Further ahead than behind, where the camera rarely looks.
+  for (const { object, from, to } of stretches)
+    reveal(object, from > z - 190 && to < z + 120);
 }
 const solids = createSolids(pathX);
 const trunks = [],
   rocks = [],
   grasses = [],
   flowers = [];
-for (let i = 0; i < 1150; i++) {
-  const z = 177 - rand() * 350,
+for (let i = 0; i < TREES; i++) {
+  const z = 177 - rand() * 762,
     x = (rand() - 0.5) * 186;
   let d = Math.abs(x - pathX(z));
-  if (d < 5 || (Math.abs(z + 145) < 7 && d < 14)) continue;
+  if (d < 5 || (CAMPS.some((c) => Math.abs(z - c.z) < 7) && d < 14)) continue;
   let y = height(x, z),
     s = 0.55 + rand() * 1.65;
   trunks.push([x, y + s * 1.25, z, 0.22 * s, 2.5 * s, 0.22 * s, 0]);
@@ -240,8 +311,8 @@ for (let i = 0; i < 1150; i++) {
   rand();
   rand();
 }
-for (let i = 0; i < 600; i++) {
-  let z = 175 - rand() * 340,
+for (let i = 0; i < 1300; i++) {
+  let z = 175 - rand() * 755,
     x = pathX(z) + (rand() < 0.5 ? -1 : 1) * (2.85 + rand() * 25),
     y = height(x, z),
     s = 0.13 + rand() * 0.85;
@@ -269,8 +340,8 @@ for (let i = 0; i < 600; i++) {
     ]);
   grasses.push([x, y + 0.28, z, 0.24, 0.6, 0.24, rand() * 6.28]);
 }
-for (let i = 0; i < 520; i++) {
-  const z = -172 - rand() * 250,
+for (let i = 0; i < 1500; i++) {
+  const z = edges.snow + 8 - rand() * 810,
     x = pathX(z) + (rand() - 0.5) * 120,
     d = Math.abs(x - pathX(z)),
     s = 0.5 + rand() * 1.2,
@@ -286,8 +357,8 @@ const stone = {
   bridge: "#8b93a3",
   star: "#5a6094",
 };
-for (let i = 0; i < 420; i++) {
-  const z = -165 - rand() * 250,
+for (let i = 0; i < 1250; i++) {
+  const z = edges.snow + 14 - rand() * 815,
     x = pathX(z) + (rand() < 0.5 ? -1 : 1) * (2.95 + rand() * 25),
     s = 0.15 + rand() * 1.1;
   if (s > 0.38) solids.add(x, z, s * 1.1, { top: s * 0.95 });
@@ -305,17 +376,18 @@ for (let i = 0; i < 420; i++) {
 const images = [fir(0), fir(1), fir(2)];
 let mountains = null;
 if (!renderer.isSoftware) {
-  woodland(scene, trunks, images);
+  scatter(trunks, woodland(images));
   mountains = ridges(scene);
-  instances(
-    new THREE.CylinderGeometry(0.57, 0.88, 1, 7),
-    mat(0x634833),
-    trunks,
-  );
+  const bark = new THREE.CylinderGeometry(0.57, 0.88, 1, 7),
+    brown = mat(0x634833);
+  scatter(trunks, (list) => instances(bark, brown, list));
 }
-instances(new THREE.DodecahedronGeometry(1, 0), mat(0xffffff), rocks);
-instances(new THREE.ConeGeometry(1, 1, 4), mat(0x7a9d59), grasses);
-instances(new THREE.IcosahedronGeometry(1, 0), mat(0xffffff), flowers);
+for (const [geo, material, data] of [
+  [new THREE.DodecahedronGeometry(1, 0), mat(0xffffff), rocks],
+  [new THREE.ConeGeometry(1, 1, 4), mat(0x7a9d59), grasses],
+  [new THREE.IcosahedronGeometry(1, 0), mat(0xffffff), flowers],
+])
+  scatter(data, (list) => instances(geo, material, list));
 const white = mat(0xefedda),
   wood = mat(0x9a673d),
   darkWood = mat(0x534631),
@@ -378,48 +450,54 @@ function cabin(z, x) {
     );
 }
 cabin(164, pathX(164) - 7);
-cabin(-83, pathX(-83) - 7);
-cabin(-149, pathX(-149) - 7);
-const campZ = -80,
-  campX = pathX(campZ) + 5,
-  campY = height(campX, campZ);
-solids.add(campX, campZ, 1.45);
-solids.add(campX, campZ + 3, 0.95);
-mesh(
-  new THREE.ConeGeometry(1.9, 2.5, 3),
-  mat(0xe1a74d),
-  campX,
-  campY + 1.2,
-  campZ,
-);
-for (let a = 0; a < 6.28; a += 0.78)
+// Every camp has a cabin, two tents and a fire.
+const fires = [];
+CAMPS.forEach(({ z, color }) => {
+  cabin(z - 3, pathX(z - 3) - 7);
+  const x = pathX(z) + 5,
+    y = height(x, z);
+  solids.add(x, z, 1.45);
+  solids.add(x, z + 3, 0.95);
+  solids.add(x + 3.4, z - 1.5, 1.25);
+  mesh(new THREE.ConeGeometry(1.9, 2.5, 3), mat(color), x, y + 1.2, z);
   mesh(
-    new THREE.DodecahedronGeometry(0.25, 0),
-    mat(0x8a8c7f),
-    campX + Math.cos(a) * 0.8,
-    campY + 0.2,
-    campZ + 3 + Math.sin(a) * 0.8,
+    new THREE.ConeGeometry(1.6, 2.1, 4),
+    white,
+    x + 3.4,
+    height(x + 3.4, z - 1.5) + 1,
+    z - 1.5,
   );
-const fire = mesh(
-  new THREE.ConeGeometry(0.52, 1.1, 6),
-  mat(0xffa338, { emissive: 0xff761d, emissiveIntensity: 1 }),
-  campX,
-  campY + 0.65,
-  campZ + 3,
-);
-for (let z = 54; z >= 39; z -= 0.55) {
+  for (let a = 0; a < 6.28; a += 0.78)
+    mesh(
+      new THREE.DodecahedronGeometry(0.25, 0),
+      mat(0x8a8c7f),
+      x + Math.cos(a) * 0.8,
+      y + 0.2,
+      z + 3 + Math.sin(a) * 0.8,
+    );
+  fires.push(
+    mesh(
+      new THREE.ConeGeometry(0.52, 1.1, 6),
+      mat(0xffa338, { emissive: 0xff761d, emissiveIntensity: 1 }),
+      x,
+      y + 0.65,
+      z + 3,
+    ),
+  );
+});
+for (let z = bridges[0][0]; z >= bridges[0][1]; z -= 0.55) {
   const x = pathX(z),
     y = height(x, z) + 0.24;
   cube(4.65, 0.16, 0.51, wood, x, y, z);
-  if (Math.round((54 - z) / 0.55) % 4 === 0) {
+  if (Math.round((bridges[0][0] - z) / 0.55) % 4 === 0) {
     for (let side of [-1, 1]) {
       cube(0.16, 1.1, 0.16, darkWood, x + side * 2.25, y + 0.6, z);
       solids.add(x + side * 2.25, z, 0.1);
     }
   }
 }
-const wx = pathX(48) - 8,
-  wz = 48,
+const wz = (bridges[0][0] + bridges[0][1]) / 2,
+  wx = pathX(wz) - 8,
   wy = height(wx, wz);
 mesh(
   new THREE.BoxGeometry(3.2, 11, 0.55),
@@ -445,7 +523,9 @@ const pool = mesh(
 pool.scale.z = 0.65;
 const summitZ = SUMMIT,
   summitX = pathX(summitZ),
-  summitY = height(summitX, summitZ);
+  summitY = height(summitX, summitZ),
+  // The peak stays at about 2,186 m, however long the trail is.
+  climbScale = 1866 / summitY;
 solids.box(summitX, summitZ, 1.2, 1.2);
 solids.add(summitX + 2, summitZ, 0.08);
 mesh(
@@ -501,7 +581,7 @@ const shadow = mesh(
 );
 shadow.rotation.x = -Math.PI / 2;
 const pickups = [];
-for (let z of [132, 81, 17, -49, -116, -180, -262, -330]) {
+for (const z of badgeSpots) {
   let x = pathX(z) - 1.6,
     y = height(x, z);
   const g = new THREE.Group();
@@ -523,7 +603,7 @@ trail.points.forEach(({ x, z }, i) =>
   solids.add(
     x,
     z + (i === 1 ? 0.35 : 0),
-    [0.12, 0.75, 0.55, 0.08, 0.3, 0.6][i],
+    [0.12, 0.75, 0.55, 0.08, 0.3, 0.6, 0.2, 0.6][i],
     i === 2 ? { when: () => state.task < 3 } : {},
   ),
 );
@@ -544,8 +624,8 @@ let burnt = 0,
   pace = 1;
 let action = null;
 let state = {
-  x: pathX(160),
-  z: 160,
+  x: pathX(START),
+  z: START,
   st: 100,
   water: 100,
   bottles: 3,
@@ -556,15 +636,19 @@ let state = {
   coins: 0,
   collected: [],
   stage: 0,
-  best: 160,
+  best: START,
   elapsed: 0,
-  camp: false,
+  camps: [],
+  route: ROUTE,
   win: false,
 };
 let saved = null;
 try {
   saved = JSON.parse(localStorage.getItem("peakoria-v1"));
 } catch {}
+const earlier = saved;
+let carried = !!saved && saved.route !== ROUTE && !saved.win;
+saved = saved?.win ? { ...saved, win: true } : carrySave(saved);
 let storage = null;
 try {
   storage = localStorage;
@@ -572,7 +656,7 @@ try {
 const medals = [];
 let medalEnd = 0;
 const book = createBook(storage, (list) => medals.push(...list));
-book.absorb(saved);
+book.absorb(earlier);
 function showMedal(now) {
   const el = $("medal");
   if (!el.hidden && now > medalEnd) el.hidden = true;
@@ -618,11 +702,7 @@ function stopAuto() {
 let begun = false,
   gait = 0;
 const surfaceY = (x, z) =>
-  height(x, z) +
-  (((z >= 39 && z <= 54) || (z >= -349 && z <= -301)) &&
-  Math.abs(x - pathX(z)) < 2.4
-    ? 0.32
-    : 0.08);
+  height(x, z) + (onBridge(z) && Math.abs(x - pathX(z)) < 2.4 ? 0.32 : 0.08);
 const team = createTeam({
   scene,
   camera,
@@ -663,7 +743,7 @@ const team = createTeam({
       resume();
     }
   },
-  hasSave: () => saved && (!saved.win || saved.best > SUMMIT + 10),
+  hasSave: () => saved && !saved.win,
   openBook: () => show("book"),
   openHero: () => show("hero"),
   look,
@@ -882,8 +962,8 @@ function start(use) {
     use && saved
       ? { ...state, ...structuredClone(saved) }
       : {
-          x: pathX(160),
-          z: 160,
+          x: pathX(START),
+          z: START,
           st: 100,
           water: 100,
           bottles: 3,
@@ -894,9 +974,10 @@ function start(use) {
           coins: 0,
           collected: [],
           stage: 0,
-          best: 160,
+          best: START,
           elapsed: 0,
-          camp: false,
+          camps: [],
+          route: ROUTE,
           win: false,
         };
   inspector.close();
@@ -917,22 +998,29 @@ function start(use) {
   jump = jumpVel = 0;
   viewInit = false;
   player.rotation.y = 0;
-  // A 2.x journey that ended at the old summit continues up the new stages.
-  if (state.win && state.best > SUMMIT + 10) state.win = false;
+  if (!Array.isArray(state.camps)) state.camps = [];
   slide.x = slide.z = 0;
   hazardWalk.reset();
   blockedFor = 0;
   bumpAt = 0;
   footing = 1;
   splashAt = 0;
-  scorched = use && state.best < -236;
+  scorched = use && state.best < edges.lava;
+  const moved = use && carried;
+  carried = false;
   weatherEvent = entryWeather(state.z);
   lastZone = zoneAt(state.z);
   lastEvent = state.elapsed;
   stopAuto();
   resume();
   hud();
-  tell(use ? "歡迎回到山徑！" : "點「山林」採集水果，餵猴子和小鹿！");
+  tell(
+    moved
+      ? "山徑加長了！已移到對應的關卡，並補給飲水和飯糰"
+      : use
+        ? "歡迎回到山徑！"
+        : "點「山林」採集水果，餵猴子和小鹿！",
+  );
 }
 
 function finishAction() {
@@ -994,11 +1082,7 @@ function groundSound() {
     off = Math.abs(state.x - pathX(state.z));
   if (under === "puddle") return "water";
   if (under === "mud" || under === "sand") return under;
-  if (
-    off < 2.4 &&
-    ((state.z >= 39 && state.z <= 54) || (state.z >= -349 && state.z <= -301))
-  )
-    return "wood";
+  if (off < 2.4 && onBridge(state.z)) return "wood";
   return (
     { snow: "snow", lava: "stone", bridge: "stone", star: "stone" }[
       zoneAt(state.z)
@@ -1028,7 +1112,7 @@ document.addEventListener("click", (e) => {
 });
 const campNear = () =>
   CAMPS.findIndex(
-    (z) => Math.abs(state.z - z) < 9 && Math.abs(state.x - pathX(z)) < 12,
+    ({ z }) => Math.abs(state.z - z) < 9 && Math.abs(state.x - pathX(z)) < 12,
   );
 function doJump() {
   if (playing && !action && jump <= 0.001 && state.st > 4) {
@@ -1036,6 +1120,25 @@ function doJump() {
     sound.cue("jump");
     state.st -= 4;
   }
+}
+function restAt(camp) {
+  const first = !state.camps.includes(camp);
+  if (first) {
+    state.camps.push(camp);
+    state.bottles += 2;
+    state.meals += 2;
+  }
+  state.st = 100;
+  state.water = 100;
+  sound.cue("rest");
+  tell(
+    CAMPS[camp].name +
+      "休息完成，體力與水分全滿" +
+      (first ? "，飲水與飯糰各 +2" : "") +
+      (team.party.code ? "" : "。已存檔"),
+  );
+  hud();
+  save();
 }
 function interact() {
   if (!playing || action) return;
@@ -1046,18 +1149,7 @@ function interact() {
   }
   const camp = campNear();
   if (camp >= 0) {
-    const key = camp ? "camp2" : "camp";
-    if (!state[key]) {
-      state[key] = true;
-      state.bottles += 2;
-      state.meals += 2;
-    }
-    state.st = 100;
-    state.water = 100;
-    sound.cue("rest");
-    tell("營地休息完成，體力與水分已恢復");
-    hud();
-    save();
+    restAt(camp);
   } else if (Math.hypot(state.x - summitX, state.z - summitZ) < 7) {
     if (forest.busy()) return tell("等投擲完成再登頂！");
     if (!state.win) {
@@ -1284,25 +1376,20 @@ function tappable() {
       put("badge", "c" + p.z, p.x, p.z, 0.5, 1.4, () =>
         p.got ? null : describe("badge"),
       );
-  CAMPS.forEach((z, i) => {
+  CAMPS.forEach(({ z, name }, i) => {
     const info = () =>
       describe("camp", {
-        name: i ? "雲海平台營地" : "高山營地",
-        used: state[i ? "camp2" : "camp"],
+        name,
+        used: state.camps.includes(i),
       });
     const actions = () =>
       go("休息補給", campNear() === i && !trail.near(state));
-    for (const [n, dx, dz, r, h] of i
-      ? [
-          [0, 4.6, -1, 1.5, 2.3],
-          [1, 7.4, -1, 1.5, 2.3],
-          [2, -7, -4, 3.2, 4.5],
-        ]
-      : [
-          [0, 5, 0, 1.7, 2.5],
-          [1, 5, 3, 0.9, 1.2],
-          [2, -7, -3, 3.2, 4.5],
-        ])
+    for (const [n, dx, dz, r, h] of [
+      [0, 5, 0, 1.7, 2.5],
+      [1, 5, 3, 0.9, 1.2],
+      [2, -7, -3, 3.2, 4.5],
+      [3, 8.4, -1.5, 1.5, 2.1],
+    ])
       put(
         "camp",
         "k" + i + n,
@@ -1335,18 +1422,10 @@ function tappable() {
     },
   );
   put("waterfall", "fall", wx, wz, 2, 9, () => describe("waterfall"));
-  for (let i = 0; i < 26; i++) {
-    const z = -176 - i * 2.25;
-    put(
-      "ice",
-      "i" + i,
-      pathX(z) + (i % 2 ? 1 : -1) * (4.2 + (i % 5) * 1.3),
-      z,
-      0.8,
-      2.2,
-      () => describe("ice"),
-      { plain: true },
-    );
+  for (const [i, { z, side }] of crystals.entries()) {
+    put("ice", "i" + i, pathX(z) + side, z, 0.8, 2.2, () => describe("ice"), {
+      plain: true,
+    });
   }
   trunks.forEach(([x, , z, , tall], i) => {
     if (near(z, 24) && Math.abs(x - state.x) < 24)
@@ -1468,7 +1547,7 @@ function drawMap() {
   c.lineWidth = 2.5;
   c.setLineDash([4, 3]);
   c.beginPath();
-  for (let z = SUMMIT; z <= 160; z += 3) {
+  for (let z = SUMMIT; z <= START; z += 5) {
     const x = px(pathX(z)),
       y = py(z);
     if (z === SUMMIT) c.moveTo(x, y);
@@ -1516,7 +1595,7 @@ function hud() {
   $("stBar").style.width = state.st + "%";
   $("waterBar").style.width = state.water + "%";
   $("altitude").innerHTML =
-    Math.round(320 + height(state.x, state.z) * 18) + "<span> m</span>";
+    Math.round(320 + height(state.x, state.z) * climbScale) + "<span> m</span>";
   $("distance").innerHTML =
     Math.max(0, Math.round(state.z - SUMMIT)) + "<span> m</span>";
   $("paceText").textContent = Math.round(pace * 100) + "%";
@@ -1540,7 +1619,7 @@ function hud() {
   $("description").textContent = stages[state.stage].desc;
   $("mapstage").textContent = stages[state.stage].name;
   $("progressBar").style.width =
-    clamp(((160 - state.best) / (160 - SUMMIT)) * 100, 0, 100) + "%";
+    clamp(((START - state.best) / (START - SUMMIT)) * 100, 0, 100) + "%";
   drawMap();
 }
 const rainN = 450,
@@ -1605,12 +1684,24 @@ function loop(now) {
       stopAuto();
       tell("抵達任務點，按 E 或點擊互動");
     }
+    // Walking along still stops in at each new camp.
+    if (auto && !action && campNear() >= 0) {
+      const camp = campNear();
+      if (
+        !state.camps.includes(camp) &&
+        Math.abs(CAMPS[camp].z - state.z) < 2 &&
+        !(state.task < stops.length && stops[state.task].z === CAMPS[camp].z)
+      )
+        restAt(camp);
+    }
     if (auto && !action) {
       let targetX = pathX(state.z - 1.7) + hazardWalk.detour(state.z);
       dx = clamp((targetX - state.x) * 0.9, -1.4, 1.4);
       dy = -1;
       yaw = 0;
       if (blockedFor > 0.35) dx = side * 1.2;
+      // Let an eruption die down instead of walking into it.
+      if (ventAhead(state.x, state.z, state.elapsed)) dx = dy = 0;
       if (state.z <= summitZ + 2.4) {
         stopAuto();
         interact();
@@ -1644,13 +1735,13 @@ function loop(now) {
         Math.cos(goal - player.rotation.y),
       );
       player.rotation.y += diff * Math.min(1, dt * 13);
-      state.st = clamp(state.st - (run ? 5.1 : 0.6) * dt, 0, 100);
+      state.st = clamp(state.st - (run ? 4.2 : 0.22) * dt, 0, 100);
       state.water = clamp(
-        state.water - (run ? 0.65 : 0.23) * air.water * dt,
+        state.water - (run ? 0.5 : 0.14) * air.water * dt,
         0,
         100,
       );
-    } else if (!action) state.st = clamp(state.st + 7 * dt, 0, 100);
+    } else if (!action) state.st = clamp(state.st + 8 * dt, 0, 100);
     glide(slide, want, state.z, dt);
     const push =
       zone === "bridge" && !action && !photoMode.open ? gust(state.elapsed) : 0;
@@ -1731,7 +1822,7 @@ function loop(now) {
         tell("燙！火口噴發，體力 -14");
       }
     }
-    if (!scorched && state.z < -301 && state.z > -320) {
+    if (!scorched && passedLava(state.z)) {
       scorched = true;
       book.flag("lava");
     }
@@ -1748,7 +1839,7 @@ function loop(now) {
     if (zone !== lastZone) {
       lastZone = zone;
       if (zone !== "forest") setWeather(entryWeather(state.z));
-    } else if (state.stage > 0 && state.elapsed - lastEvent > 22) {
+    } else if (state.stage > 0 && state.elapsed - lastEvent > 30) {
       const pick = nextWeather(state.z, weatherEvent, rand());
       if (pick !== weatherEvent) setWeather(pick);
       else lastEvent = state.elapsed;
@@ -1794,10 +1885,11 @@ function loop(now) {
   if (photoMode.stance && !action && !moving)
     player.userData.strike(photoMode.stance, t);
   const portrait = photoMode.frame(dt);
+  showStretches(state.z);
   environs.update(state.z, y, state.x, state.elapsed, t, dt);
   if (mountains) {
     // Keep the ridge ring on the ground plane, far from both trail ends.
-    mountains.position.z = clamp(state.z, -278, 53) + 30;
+    mountains.position.z = clamp(state.z, HIGH + 182, 53) + 30;
     mountains.position.y = Math.max(0, height(state.x, state.z) - 50);
   }
   // Lift the hiker above the pose panel. The exported photo is centred.
@@ -1868,7 +1960,7 @@ function loop(now) {
     }
     rainGeom.attributes.position.needsUpdate = true;
   }
-  let evening = clamp(state.elapsed / 350, 0, 0.7);
+  let evening = clamp(state.elapsed / 900, 0, 0.7);
   const scenery = zones[zoneAt(state.z)],
     ease = Math.min(1, dt * 1.6);
   light = lerp(light, scenery.light, ease);
@@ -1898,7 +1990,7 @@ function loop(now) {
       : weatherEvent === "clear" && evening > 0.5
         ? "黃昏"
         : label);
-  fire.scale.y = 1 + Math.sin(t * 17) * 0.15;
+  for (const fire of fires) fire.scale.y = 1 + Math.sin(t * 17) * 0.15;
   let hint =
     campNear() >= 0
       ? "E · 營地休息"

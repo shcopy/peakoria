@@ -1,5 +1,21 @@
 import * as T from "three";
-import { vents, ventAt, VENT_RADIUS, zoneAt, SUMMIT, CAMPS } from "./world.js";
+import { show } from "./cull.js";
+import {
+  vents,
+  ventAt,
+  VENT_RADIUS,
+  zoneAt,
+  SUMMIT,
+  edges,
+  bridges,
+  iceSheets,
+} from "./world.js";
+
+// Crystals along the snow field, shared with the tap-to-inspect list.
+export const crystals = Array.from({ length: 72 }, (_, i) => ({
+  z: edges.snow - 6 - i * 2.35,
+  side: (i % 2 ? 1 : -1) * (4.2 + (i % 5) * 1.3),
+}));
 
 // Scenery of the five upper stages. Groups are hidden when far away.
 export function createEnvirons(scene, pathX, height, cube, mat, solids) {
@@ -31,29 +47,35 @@ export function createEnvirons(scene, pathX, height, cube, mat, solids) {
   const shard = new T.OctahedronGeometry(1, 0),
     rock = new T.DodecahedronGeometry(1, 0);
 
-  // Second camp on the sea of clouds.
-  const campZ = CAMPS[1],
-    camp = at(campZ);
-  for (const [dx, c] of [
-    [4.6, 0x4f9fc4],
-    [7.4, 0xd9694f],
-  ]) {
-    const x = pathX(campZ) + dx;
-    solids.add(x, campZ - 1, 1.25);
-    add(
-      camp,
-      new T.ConeGeometry(1.7, 2.3, 4),
-      mat(c),
-      x,
-      height(x, campZ - 1) + 1.1,
-      campZ - 1,
-    );
-  }
+  // Slick sheets follow the slope and lie just above the snow.
+  const slick = mat(0x8fd6f4, {
+    emissive: 0x2c7fa8,
+    emissiveIntensity: 0.45,
+    roughness: 0.08,
+    flatShading: false,
+  });
+  for (const [from, to] of iceSheets)
+    for (let z = from; z > to; z -= 2) {
+      const v = [],
+        g = at(z);
+      for (const [dz, s] of [
+        [0, -1],
+        [0, 1],
+        [-2, -1],
+        [-2, 1],
+      ]) {
+        const px = pathX(z + dz) + s * 2.15;
+        v.push(px, height(px, z + dz) + 0.1, z + dz);
+      }
+      const geo = new T.BufferGeometry();
+      geo.setAttribute("position", new T.Float32BufferAttribute(v, 3));
+      geo.setIndex([0, 1, 2, 1, 3, 2]);
+      geo.computeVertexNormals();
+      add(g, geo, slick, 0, 0, 0).castShadow = false;
+    }
   // Ice crystals frame the snow field without blocking the trail.
-  for (let i = 0; i < 26; i++) {
-    const z = -176 - i * 2.25,
-      s = i % 2 ? 1 : -1,
-      x = pathX(z) + s * (4.2 + (i % 5) * 1.3),
+  for (const [i, { z, side }] of crystals.entries()) {
+    const x = pathX(z) + side,
       g = at(z);
     solids.add(x, z + 0.3, 0.85);
     for (let k = 0; k < 3; k++) {
@@ -70,8 +92,8 @@ export function createEnvirons(scene, pathX, height, cube, mat, solids) {
     }
   }
   // Lava pools beside the trail, plus the erupting vents on it.
-  for (let i = 0; i < 16; i++) {
-    const z = -239 - i * 3.8,
+  for (let i = 0; i < 42; i++) {
+    const z = edges.lava - 5 - i * 4,
       s = i % 2 ? 1 : -1,
       x = pathX(z) + s * (6.5 + (i % 3) * 2),
       g = at(z);
@@ -126,12 +148,12 @@ export function createEnvirons(scene, pathX, height, cube, mat, solids) {
     return { v, x, lid, jet, y };
   });
   // Plank bridge with rope rails and pennants.
-  for (let z = -301, i = 0; z >= -349; z -= 0.6, i++) {
+  for (let z = bridges[1][0], i = 0; z >= bridges[1][1]; z -= 1.05, i++) {
     const x = pathX(z),
       y = height(x, z) + 0.2,
-      g = i % 8 ? parts.at(-1).g : at(z);
-    cube(5, 0.14, 0.5, plank, x, y, z, g);
-    if (i % 6 === 0)
+      g = i % 5 ? parts.at(-1).g : at(z);
+    cube(5, 0.14, 0.92, plank, x, y, z, g);
+    if (i % 4 === 0)
       for (const s of [-1, 1]) {
         cube(0.13, 1.25, 0.13, rope, x + s * 2.4, y + 0.6, z, g);
         solids.add(x + s * 2.4, z, 0.1);
@@ -139,7 +161,7 @@ export function createEnvirons(scene, pathX, height, cube, mat, solids) {
           0.05,
           0.3,
           0.5,
-          mat([0xe9574f, 0xf2c14e, 0x4fb0c6][((i / 6) % 3) | 0]),
+          mat([0xe9574f, 0xf2c14e, 0x4fb0c6][((i / 4) % 3) | 0]),
           x + s * 2.4,
           y + 1.1,
           z - 0.3,
@@ -148,7 +170,7 @@ export function createEnvirons(scene, pathX, height, cube, mat, solids) {
       }
   }
   // Star temple: lanterns along the way, columns and a ring at the summit.
-  for (let z = -353; z > SUMMIT + 6; z -= 6)
+  for (let z = edges.star - 4; z > SUMMIT + 6; z -= 8)
     for (const s of [-1, 1]) {
       const x = pathX(z) + s * 3.1,
         y = height(x, z),
@@ -221,7 +243,7 @@ export function createEnvirons(scene, pathX, height, cube, mat, solids) {
           ventAt(v, time).state === "erupt",
       ),
     update(z, y, x, time, t, dt) {
-      for (const p of parts) p.g.visible = Math.abs(p.z - z) < 70;
+      for (const p of parts) show(p.g, Math.abs(p.z - z) < 62);
       for (const { v, lid, jet, y } of jets) {
         const { state, k } = ventAt(v, time);
         lid.material.emissiveIntensity =

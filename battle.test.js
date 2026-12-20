@@ -21,6 +21,8 @@ import {
   VENT_RADIUS,
   glide,
   terrainSpeed,
+  ventAhead,
+  onSheet,
   gust,
 } from "./world.js";
 const path = (z) =>
@@ -89,7 +91,7 @@ test("battle events are validated and throttled with other throws", () => {
   for (const bad of [
     { x: NaN },
     { x: 99 },
-    { z: -900 },
+    { z: -1900 },
     { seed: -1 },
     { seed: 1.5 },
     { seed: 1e6 },
@@ -119,7 +121,7 @@ test("new rules pay once per call and keep the old four in place", () => {
 test("eleven stages run in order and every upper zone has its own weather", () => {
   assert.equal(stages.length, 11);
   assert.ok(stages.every((s, i) => !i || s.z < stages[i - 1].z));
-  assert.deepEqual([0, -145, -180, -250, -320, SUMMIT].map(zoneAt), [
+  assert.deepEqual([0, -520, -650, -800, -1000, SUMMIT].map(zoneAt), [
     "forest",
     "forest",
     "snow",
@@ -130,7 +132,7 @@ test("eleven stages run in order and every upper zone has its own weather", () =
   for (const { z } of stages)
     for (let roll = 0; roll <= 1; roll += 0.05)
       assert.ok(weathers[nextWeather(z, entryWeather(z), roll)]);
-  assert.equal(nextWeather(-250, "ash", 0.5), "ash");
+  assert.equal(nextWeather(-800, "ash", 0.5), "ash");
 });
 test("weather changes climbing speed in both directions", () => {
   assert.equal(weathers.clear.speed, 1);
@@ -151,16 +153,26 @@ test("vents warn before erupting and always leave a way past", () => {
     assert.ok(Math.abs(v.side) + VENT_RADIUS < 23);
     assert.ok(zoneAt(v.z) === "lava");
   }
+  // Someone walking along is told to wait, but never for long.
+  for (const v of vents.filter((v) => Math.abs(v.side) < 0.5)) {
+    let wait = 0,
+      longest = 0;
+    for (let t = 0; t < 12; t += 0.05) {
+      wait = ventAhead(path(v.z) + v.side, v.z + 2, t) ? wait + 0.05 : 0;
+      longest = Math.max(longest, wait);
+    }
+    assert.ok(longest > 0.8 && longest < 2.2, String(longest));
+  }
 });
 test("ice keeps hikers gliding, rock stops them, and the bridge rewards staying on it", () => {
-  const on = glide({ x: 0, z: -5 }, { x: 0, z: 0 }, -200, 0.05),
+  const on = glide({ x: 0, z: -5 }, { x: 0, z: 0 }, -640, 0.05),
     off = glide({ x: 0, z: -5 }, { x: 0, z: 0 }, 0, 0.05);
   assert.ok(on.z < -4);
   assert.equal(Math.abs(off.z), 0);
-  assert.equal(terrainSpeed(-320, 3.2), 0.5);
-  assert.equal(terrainSpeed(-320, 1), 1);
+  assert.equal(terrainSpeed(-1000, 3.2), 0.5);
+  assert.equal(terrainSpeed(-1000, 1), 1);
   assert.equal(terrainSpeed(0, 9), 1);
-  for (let t = 0; t < 60; t++) assert.ok(Math.abs(gust(t)) <= 3);
+  for (let t = 0; t < 60; t++) assert.ok(Math.abs(gust(t)) <= 3.8);
 });
 test("every character and pose stays finite, and walking clears the pose", () => {
   assert.ok(heroes.length >= 8 && poses.length >= 8);

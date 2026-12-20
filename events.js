@@ -1,38 +1,7 @@
 // Room events are transient. One packet may arrive via both local tabs and WebRTC.
-import { SUMMIT } from "./world.js";
+import { SUMMIT, encounters } from "./route.js";
 export const RANGE = 14;
-// The index is the target ID on the network. Keep both clients on the same route.
-export const encounters = [
-  ["梅花鹿", 155.5],
-  ["猴子", 156.95],
-  ["老虎", 142],
-  ["獅子", 125],
-  ["馬", 107],
-  ["老鼠", 90],
-  ["水牛", 74],
-  ["野兔", 57],
-  ["東方神龍", 36],
-  ["青蛇", 19],
-  ["綿羊", 1],
-  ["公雞", -17],
-  ["山犬", -35],
-  ["野豬", -52],
-  ["赤腹松鼠", -70],
-  ["猴子", -88],
-  ["獅子", -106],
-  ["老虎", -124],
-  ["東方神龍", -140],
-  ["熊貓", -157],
-  ["狐狸", -171],
-  ["企鵝", -190],
-  ["北極熊", -208],
-  ["無尾熊", -226],
-  ["陸龜", -252],
-  ["大象", -275],
-  ["長頸鹿", -318],
-  ["貓頭鷹", -342],
-  ["獨角獸", -368],
-];
+export { encounters };
 export const zodiac = [
   "老鼠",
   "水牛",

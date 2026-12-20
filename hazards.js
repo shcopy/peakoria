@@ -50,7 +50,9 @@ export const hurt = (st, loss) => Math.min(st, Math.max(FLOOR, st - loss));
 export function createHazardWalk(pathX) {
   let inside = null,
     held = 0,
-    slow = 1;
+    slow = 1,
+    over = null,
+    lost = 0;
   const sprung = new Map();
   const spots = hazards.map((h) => ({ ...h, x: pathX(h.z) + h.side }));
   const ready = (h, time) => (sprung.get(h.id) ?? -Infinity) <= time;
@@ -72,12 +74,19 @@ export function createHazardWalk(pathX) {
     under: () => inside?.kind ?? "",
     reset() {
       inside = null;
+      over = null;
+      lost = 0;
       held = 0;
       slow = 1;
       sprung.clear();
     },
     // Changes state.st and returns the speed factor, with the hazard on entry.
     step(state, jump, time, dt) {
+      const before = state.st;
+      let cleared = null;
+      const below = spots.find(
+        (h) => Math.hypot(h.x - state.x, h.z - state.z) < h.r,
+      );
       const at =
         jump > 0.3
           ? null
@@ -95,6 +104,13 @@ export function createHazardWalk(pathX) {
         }
         if (kind.reset) sprung.set(at.id, time + kind.reset);
       }
+      // A jump counts only after landing clear of the hazard underneath.
+      if (jump > 0.3) {
+        if (below && below !== inside && ready(below, time)) over = below;
+      } else if (over) {
+        if (!below) cleared = over;
+        over = null;
+      }
       // Keep the hazard while airborne above it, so hopping in place is no exit.
       if (jump <= 0.3) inside = at;
       const kind = at && kinds[at.kind];
@@ -110,7 +126,21 @@ export function createHazardWalk(pathX) {
         time < held ? slow : 1,
         kind && !kind.hold ? kind.slow : 1,
       );
-      return { speed, entered, draining: !!kind?.drain };
+      // Stamina lost while staying put, collected until the caller shows it.
+      if (kind?.drain && !entered) lost += before - state.st;
+      const drained = () => {
+        const n = lost;
+        lost = 0;
+        return n;
+      };
+      return {
+        speed,
+        entered,
+        cleared,
+        loss: entered ? before - state.st : 0,
+        draining: !!kind?.drain,
+        drained,
+      };
     },
   };
 }

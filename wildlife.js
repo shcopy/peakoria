@@ -93,7 +93,7 @@ export function createWildlife(scene, pathX, height) {
     }
     for (const a of animals) {
       const { root, x, z, side, head, tail, id, name } = a;
-      root.visible = Math.abs(z - player.z) < 34 || !!a.rush;
+      root.visible = Math.abs(z - player.z) < 34 || !!a.rush || !!a.raid;
       if (!root.visible) continue;
       const t = now * 0.001 + id * 2.1,
         remaining = Math.max(0, (a.until - now) / 1000);
@@ -149,6 +149,17 @@ export function createWildlife(scene, pathX, height) {
             ? Math.atan2(xx - gx, zz - gz)
             : Math.atan2(r.cx - gx, r.cz - gz);
         }
+      }
+      if (a.raid && !a.rush) {
+        const { x: rx, z: rz, moving } = a.raid;
+        root.position.set(
+          rx,
+          height(rx, rz) +
+            0.085 +
+            (moving ? 0.2 * Math.abs(Math.sin(now * 0.016 + id)) : 0),
+          rz,
+        );
+        heading = a.raid.heading;
       }
       a.animate?.(t, graze, step);
       root.rotation.y =

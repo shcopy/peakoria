@@ -1817,3 +1817,79 @@ body:has(#roomstrip:not([hidden])) .map {
   border-color: #ffb27d;
   color: #ffe9d6;
 }
+
+#raid {
+  position: absolute;
+  left: 50%;
+  bottom: 118px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  width: max-content;
+  max-width: 92vw;
+  border-color: #ffb27d;
+  background: #5c2a17ee;
+}
+#raid > div {
+  width: 170px;
+  font-size: 13px;
+}
+#raidMeter {
+  background: #ffb45e;
+}
+#ui #raidThrow {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 700;
+  background: #c9752c;
+  border-color: #ffd18f;
+}
+#raid button:disabled {
+  opacity: 0.55;
+}
+#ui:has(#duel:not([hidden])) #raid,
+#ui:has(.trailPanel:not([hidden])) #raid {
+  display: none;
+}
+@media (max-width: 750px), (pointer: coarse) {
+  #raid {
+    left: auto;
+    right: 10px;
+    bottom: auto;
+    top: 100px;
+    transform: none;
+    display: grid;
+    width: 178px;
+  }
+  #raid > div {
+    width: auto;
+  }
+  #ui:has(#raid:not([hidden])) .map {
+    visibility: hidden;
+  }
+}
+
+#forestLabels .pop {
+  padding: 2px 9px;
+  background: #0d1f1cf2;
+  border: 0;
+  border-radius: 99px;
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+  z-index: 2;
+  font-variant-numeric: tabular-nums;
+}
+#forestLabels .pop.loss {
+  color: #ff9c85;
+}
+#forestLabels .pop.slow {
+  color: #ffd27d;
+  font-size: 13px;
+}
+#forestLabels .pop.gain {
+  color: #a4f2b4;
+}

@@ -122,6 +122,13 @@ export const achievements = [
     hint: "用 5 種姿勢拍照",
     progress: (d) => [d.poses.length, 5],
   },
+  {
+    id: "guard",
+    icon: "🍙",
+    name: "護食高手",
+    hint: "守住或搶回食物 10 次",
+    progress: (d) => [d.guards, 10],
+  },
 ];
 const flags = ["patrol", "badges", "lava", "party"];
 const count = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
@@ -163,6 +170,7 @@ export function cleanBook(raw) {
     shares: count(raw?.shares),
     duels: count(raw?.duels),
     guesses: count(raw?.guesses),
+    guards: count(raw?.guards),
     poses: pick(ids, raw?.poses),
     log: (Array.isArray(raw?.log) ? raw.log : [])
       .map(cleanEntry)
@@ -230,6 +238,7 @@ export function createBook(storage, onUnlock = () => {}) {
     fed: (name) => update((d) => d.fed.push(name)),
     duel: () => update((d) => d.duels++),
     guess: () => update((d) => d.guesses++),
+    guard: () => update((d) => d.guards++),
     posed: (id) => data.poses.includes(id) || update((d) => d.poses.push(id)),
     // A friend who rejoins still advertises the same climb, so match it.
     log(entry) {

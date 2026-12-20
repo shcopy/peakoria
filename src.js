@@ -693,6 +693,9 @@ const forest = createForest({
   tell,
   save,
   canAct: () => playing && !action,
+  awake: () => playing,
+  eating: () => action?.type === "eat" && !action.applied,
+  interrupt: () => action && finishAction(),
   stop: () => {
     stopAuto();
     photoMode.close();
@@ -708,6 +711,7 @@ const forest = createForest({
   onReward(type, name) {
     if (type === "duel") book.duel();
     if (type === "guess") book.guess();
+    if (type === "guard") book.guard();
     if (name) book.fed(name);
   },
   jump: () => jump,
@@ -1007,6 +1011,7 @@ const voiced = new Set([
   "feed",
   "smash",
   "duelThrow",
+  "raidThrow",
   "scatter",
   "waterBtn",
   "foodBtn",
@@ -1477,16 +1482,30 @@ function loop(now) {
           loss +
           (drain ? "，停留會持續流失，快離開！" : ""),
       );
+      forest.popup(icon + " " + name + "　體力 -" + Math.round(step.loss));
+      const pacing = kinds[step.entered.kind].slow;
+      forest.popup(
+        pacing ? "速度 " + pacing * 100 + "%" : "困住 " + hold + " 秒",
+        "slow",
+      );
     } else if (step.draining && state.elapsed > splashAt) {
+      const drained = Math.round(step.drained());
+      if (drained) forest.popup("體力 -" + drained);
       splashAt = state.elapsed + 0.8;
       sound.cue(hazardWalk.under());
+    }
+    if (step.cleared) {
+      forest.popup("✓ 跳過" + kinds[step.cleared.kind].name, "gain");
+      sound.cue("pose");
     }
     if (state.elapsed > burnt && jump < 0.9) {
       const vent = environs.burning(state, state.elapsed);
       if (vent) {
         burnt = state.elapsed + 1.6;
         scorched = true;
-        state.st = Math.max(5, state.st - 14);
+        const scald = Math.max(0, Math.min(14, state.st - 5));
+        state.st -= scald;
+        forest.popup("🌋 火口噴發　體力 -" + Math.round(scald));
         slide.x = (state.x >= vent.x ? 1 : -1) * 4;
         state.x += (state.x >= vent.x ? 1 : -1) * 1.2;
         jumpVel = 4;

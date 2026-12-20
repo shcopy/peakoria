@@ -11,6 +11,8 @@ import {
 import * as T from "three";
 import { cleanMessage, RANGE } from "./events.js";
 import { createBattle, createRivals, SCATTER_COST } from "./battle.js";
+import { createRaids, foodName, LIMIT } from "./raids.js";
+import { oval, group } from "./fauna.js";
 import { createWildlife, pinecone, distance } from "./wildlife.js";
 
 const $ = (id) => document.getElementById(id);
@@ -35,6 +37,9 @@ export function createForest({
   stop,
   hazards,
   solids,
+  eating,
+  awake,
+  interrupt,
   shots,
   onImpact,
   onReward,
@@ -193,7 +198,7 @@ export function createForest({
   function targets() {
     const options = [];
     for (const a of wild.animals) {
-      const d = distance(a, state());
+      const d = distance(a.raid ?? a, state());
       if (d <= RANGE)
         options.push({
           key: "a" + a.id,
@@ -439,6 +444,27 @@ export function createForest({
     $("forestLabels").append(span);
     return span;
   }
+  // Numbers that rise above the hiker: stamina lost, speed, food and so on.
+  const pops = new Set();
+  function popup(text, tone = "loss") {
+    const el = label();
+    el.className = "pop " + tone;
+    // Push earlier lines up, so quick changes never cover each other.
+    for (const p of pops) p.lift += 0.34;
+    pops.add({ el, text, start: performance.now(), lift: 0 });
+  }
+  function popFrame(now) {
+    for (const p of pops) {
+      const age = (now - p.start) / 1500;
+      if (age >= 1) {
+        p.el.remove();
+        pops.delete(p);
+        continue;
+      }
+      mark(p.el, player(), 2.3 + p.lift + 0.55 * age, p.text);
+      p.el.style.opacity = Math.min(1, 3 * (1 - age));
+    }
+  }
   const animalLabels = wild.animals.map(() => label()),
     rivalLabels = rivals.map(() => label()),
     patchLabel = label(),
@@ -482,6 +508,7 @@ export function createForest({
     label,
     mark,
     sound,
+    onHit: (animal, now) => raids.hit(animal, now),
     ui: {
       box: $("duel"),
       name: $("duelName"),
@@ -490,13 +517,148 @@ export function createForest({
       stop: $("duelStop"),
     },
   });
+  // What a raider carries in its mouth.
+  let loot = null;
+  function carry(a, food) {
+    loot?.removeFromParent();
+    loot = null;
+    if (!a) return;
+    if (food === "meals") {
+      loot = new T.Group();
+      oval(loot, 0xfff4d4, 0, 0, 0, 0.15, 0.14, 0.09);
+      oval(loot, 0x193d34, 0, -0.05, 0, 0.09, 0.08, 0.1);
+    } else loot = makeFruit("蘋果");
+    loot.scale.setScalar(1.15 / a.root.scale.x);
+    a.mouth.add(loot);
+  }
+  const take = { berries: "水果", meals: "飯糰" };
+  const raids = createRaids({
+    animals: wild.animals,
+    pathX,
+    solids,
+    emit(type, raid, back) {
+      const { a, food } = raid,
+        s = state(),
+        item = take[food],
+        most = food === "meals" ? 99 : 12;
+      const gain = () => (s[food] = Math.min(most, s[food] + 1));
+      const pay = (target) => {
+        const points = earn("raid", target);
+        onImpact({ kind: "raid" });
+        onReward("guard");
+        return " ＋" + points + " 分";
+      };
+      if (type === "notice") {
+        sound.cue("alert");
+        sound.cry(a.name);
+        tell("❗ " + a.name + "盯上你的" + item + "！快跑、跳開或丟松果");
+      } else if (type === "steal") {
+        s[food] = Math.max(0, s[food] - 1);
+        interrupt();
+        carry(a, food);
+        popup(item + " -1");
+        sound.cue("snatch");
+        tell("🐾 " + a.name + "搶走 1 份" + item + "！跑步追上去搶回來");
+      } else if (type === "recover") {
+        gain();
+        carry(null);
+        popup(item + " +1", "gain");
+        sound.cue("victory");
+        tell("💪 搶回" + item + "了！" + pay("recover"));
+      } else if (type === "scare") {
+        sound.cry(a.name);
+        tell("🌰 " + a.name + "被趕跑了，" + item + "安全！" + pay("keep"));
+      } else if (type === "shake") {
+        sound.cue("pickup");
+        tell("🏃 甩掉" + a.name + "，守住" + item + "！" + pay("keep"));
+      } else if (type === "miss") {
+        sound.cue("dodge");
+        tell("跳開了！" + a.name + "撲了個空");
+      } else if (type === "eaten") {
+        carry(null);
+        a.kind = "feed";
+        sound.cue("munch");
+        tell(a.name + "把" + item + "吃光了……下次早點丟松果！");
+      } else if (type === "trade") {
+        if (back) gain();
+        carry(null);
+        tell(
+          a.name +
+            "吃飽了，" +
+            (back ? "放下" + item : "不搶了") +
+            "，開心回家",
+        );
+      }
+      if (type !== "notice" && type !== "miss") save();
+    },
+  });
+  function raidFrame(now, dt) {
+    const s = state();
+    raids.step(
+      {
+        x: s.x,
+        z: s.z,
+        jump: jump(),
+        eating: eating(),
+        busy: !!battle.fighting || !panel.hidden || !chat.hidden,
+      },
+      s,
+      now,
+      dt,
+    );
+    const raid = raids.current;
+    if (loot && !raid?.carrying) carry(null);
+    const live = raid && raid.phase !== "home";
+    $("raid").hidden = !live;
+    if (!live) return;
+    const left = 1 - (now - raid.since) / LIMIT[raid.phase];
+    // Say where to look, since the animal often comes from behind the camera.
+    const spot = pos
+      .copy(raid.a.root.position)
+      .applyMatrix4(camera.matrixWorldInverse);
+    const where =
+      Math.abs(spot.x) > Math.abs(spot.z)
+        ? spot.x < 0
+          ? "左邊"
+          : "右邊"
+        : spot.z < -camera.position.distanceTo(player().position)
+          ? "前方"
+          : "身後";
+    $("raidText").textContent =
+      raid.phase === "flee"
+        ? "追" + where + "的" + raid.a.name + "！"
+        : where + "有" + raid.a.name + "想搶" + foodName[raid.food];
+    $("raidMeter").style.width =
+      (raid.phase === "notice" ? 1 : Math.max(0, left)) * 100 + "%";
+    const text = s.cones ? "丟松果 " + s.cones + "（X）" : "沒有松果";
+    if ($("raidThrow").textContent !== text) $("raidThrow").textContent = text;
+    $("raidThrow").disabled = !s.cones || now < cooldown;
+  }
+  function repel() {
+    const now = performance.now(),
+      raid = raids.current,
+      s = state();
+    if (!raid || raid.phase === "home" || !awake() || busy() || !s.cones)
+      return;
+    const event = { kind: "toss", target: "animal", id: raid.a.id };
+    if (!launch(event, player(), now)) return tell("太遠了，丟不到");
+    s.cones--;
+    cooldown = now + 1200;
+    sound.cue("throw");
+    party.publish?.(event);
+  }
+  $("raidThrow").onclick = repel;
   function impact(f, now) {
     const { animal, target, event } = f,
       food = event.kind === "feed";
+    // The raid message says more than the usual reaction, so keep it on screen.
+    let raided = false;
     if (animal) {
       animal.kind = event.kind;
       animal.until = now + (food ? 2700 : 1500);
       sound.cry(animal.name);
+      if (f.source === player())
+        raided = food ? raids.feed(animal, now) : raids.hit(animal, now);
     }
     const { points, restored } = resolveImpact(state(), f, player());
     if (points && animal && food && !state().fed.includes(animal.name)) {
@@ -524,7 +686,8 @@ export function createForest({
           ? f.senderName + " 分享了野莓 ♥ " + gain
           : f.senderName + " 丟來了松果！",
       );
-    } else if (points) {
+    } else if (points && raided) save();
+    else if (points) {
       const msg = food
         ? "餵了「" + f.targetName + "」" + f.item.name
         : animal
@@ -607,6 +770,11 @@ export function createForest({
     }
     flights.clear();
     battle.reset();
+    raids.reset(performance.now());
+    carry(null);
+    $("raid").hidden = true;
+    for (const p of pops) p.el.remove();
+    pops.clear();
     effects.clear();
     for (const a of wild.animals) a.until = 0;
     for (const p of wild.patches) p.ready = 0;
@@ -657,6 +825,7 @@ export function createForest({
     return list;
   }
   return {
+    popup,
     bodies,
     inFrame,
     guide,
@@ -670,6 +839,10 @@ export function createForest({
       }
       if (e.target === input || e.target === aim) return true;
       if (e.ctrlKey || e.metaKey || e.altKey) return false;
+      if (e.code === "KeyX" && raids.current) {
+        repel();
+        return true;
+      }
       if (e.code === "KeyQ" && battle.fighting) {
         smash(battle.fighting);
         return true;
@@ -684,6 +857,9 @@ export function createForest({
       wild.frame(now, state());
       animate(now);
       battle.frame(now, dt);
+      popFrame(now);
+      if (awake()) raidFrame(now, dt);
+      else $("raid").hidden = true;
       if (now > nextUpdate) {
         nextUpdate = now + 180;
         if (!panel.hidden) updatePanel(now);
@@ -716,7 +892,20 @@ export function createForest({
       });
       for (const a of wild.animals) {
         const tag = animalLabels[a.id];
-        if (canAct() && a.until <= now && distance(a, state()) <= 10)
+        const hunting =
+          raids.current?.a === a && raids.current.phase !== "home";
+        if (hunting && awake())
+          mark(
+            tag,
+            a.root,
+            a.height,
+            (a.raid && raids.current.carrying ? "💨 " : "❗ ") + a.name,
+          );
+        else if (
+          canAct() &&
+          a.until <= now &&
+          distance(a.raid ?? a, state()) <= 10
+        )
           mark(
             tag,
             a.root,

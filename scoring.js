@@ -10,6 +10,8 @@ export const rules = [
   { kind: "duel", target: "win", label: "水果大戰獲勝", points: 40 },
   { kind: "scatter", target: "cheer", label: "舉辦搶食大會", points: 10 },
   { kind: "scatter", target: "win", label: "猜中搶食冠軍", points: 30 },
+  { kind: "raid", target: "keep", label: "守住食物", points: 10 },
+  { kind: "raid", target: "recover", label: "搶回食物", points: 25 },
 ];
 export const BERRY_STAMINA = 10;
 const maxCount = 1000000;

@@ -101,3 +101,33 @@ test("walking along the trail aims beside mud, quicksand and traps", () => {
   }
   assert.equal(walk.detour(155), 0);
 });
+
+test("loss figures match the stamina taken, and only a full jump counts as cleared", () => {
+  const walk = createHazardWalk(path),
+    h = find(walk, "mud"),
+    s = { x: h.x, z: h.z, st: 70 };
+  const first = walk.step(s, 0, 1, 0);
+  assert.equal(first.loss, 2);
+  for (let t = 1; t < 2; t += 0.1) walk.step(s, 0, t, 0.1);
+  const step = walk.step(s, 0, 2, 0);
+  assert.ok(Math.abs(step.drained() - (68 - s.st)) < 1e-9);
+  assert.equal(walk.step(s, 0, 2, 0).drained(), 0);
+  const jumper = createHazardWalk(path),
+    j = { x: h.x, z: h.z + 3, st: 70 };
+  assert.equal(jumper.step(j, 0, 1, 0).cleared, null);
+  j.z = h.z;
+  assert.equal(jumper.step(j, 0.9, 1.2, 0).cleared, null);
+  j.z = h.z - 3;
+  assert.deepEqual(jumper.step(j, 0, 1.6, 0).cleared, h);
+  assert.equal(jumper.step(j, 0, 1.7, 0).cleared, null);
+  assert.equal(j.st, 70);
+  j.z = h.z;
+  jumper.step(j, 0.9, 2, 0);
+  const fell = jumper.step(j, 0, 2.2, 0);
+  assert.equal(fell.cleared, null);
+  assert.deepEqual(fell.entered, h);
+  // With little stamina left, the figure shows what was really lost.
+  const weak = createHazardWalk(path),
+    trap = find(weak, "trap");
+  assert.equal(weak.step({ x: trap.x, z: trap.z, st: 9 }, 0, 1, 0).loss, 4);
+});

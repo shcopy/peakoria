@@ -70,6 +70,7 @@ export function createBattle({
   label,
   mark,
   sound,
+  onHit,
   ui,
 }) {
   const shots = new Set(),
@@ -77,8 +78,7 @@ export function createBattle({
     scrambles = new Set(),
     rest = new Map();
   let duel = null,
-    hurt = -Infinity,
-    stolenAt = 0;
+    hurt = -Infinity;
   const keyOf = (c) => c.target + ":" + c.id;
   const bodyOf = (c) =>
     c.target === "animal"
@@ -250,6 +250,7 @@ export function createBattle({
     sound.cue("splat");
     burst(point, s.fruit, now, "啪！" + s.fruit + " +" + points, root);
     if (s.mine.target === "rival") rivals[s.mine.id].hurt = now;
+    if (s.mine.target === "animal") onHit(wild.animals[s.mine.id], now);
     if (foe) {
       foe.hits++;
       if (foe.target !== "peer" && --foe.hp <= 0) win(foe, now);
@@ -316,27 +317,6 @@ export function createBattle({
     };
   };
   const contenders = () => contest(wild.animals, spotAhead(), 0).runners;
-  function steal(now) {
-    if (duel || now < stolenAt || state().berries < 4) return;
-    const thief = wild.animals.find(
-      (a) =>
-        ["猴子", "狐狸", "赤腹松鼠"].includes(a.name) &&
-        !a.rush &&
-        a.until <= now &&
-        flat(a.root.position, player().position) < 2.8,
-    );
-    if (!thief) return;
-    stolenAt = now + 45000;
-    sound.cry(thief.name);
-    state().berries--;
-    thief.kind = "toss";
-    thief.until = now + 1500;
-    fire(player(), aimAt(thief.root), favorites[thief.name], now, {
-      loot: true,
-    });
-    tell("🐾 " + thief.name + "搶走 1 份水果！用水果大戰贏回來");
-    save();
-  }
   function frame(now, dt) {
     const on = active();
     for (const r of rivals) {
@@ -379,7 +359,6 @@ export function createBattle({
         }
       }
     }
-    if (on) steal(now);
     for (const s of shots) {
       if (s.swing !== undefined && now - s.swing < 760 && s.source.parent)
         s.source.userData.toss?.(Math.max(0, now - s.swing) / 760);
@@ -388,8 +367,7 @@ export function createBattle({
       if (t < 0) continue;
       if (t >= 1) {
         shots.delete(s);
-        if (s.loot) scene.remove(s.item);
-        else land(s, now);
+        land(s, now);
         continue;
       }
       s.item.position.lerpVectors(s.from, s.to, t);
@@ -487,7 +465,6 @@ export function createBattle({
       scrambles.clear();
       rest.clear();
       hurt = -Infinity;
-      stolenAt = 0;
       end();
     },
   };

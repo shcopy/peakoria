@@ -2,31 +2,27 @@ import { DurableObject } from "cloudflare:workers";
 import { validCode } from "../protocol.js";
 import { Room, tidy, ranked } from "./room.js";
 
-const allowed = (env, origin) =>
-  (env.ALLOWED_ORIGINS ?? "").split(",").some((o) => o.trim() === origin);
+// Only pages from this same site may open a room.
+function sameSite(request, url) {
+  try {
+    return new URL(request.headers.get("Origin")).host === url.host;
+  } catch {
+    return false;
+  }
+}
+const json = (body, status = 200) =>
+  Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url),
-      origin = request.headers.get("Origin") ?? "";
-    if (url.pathname === "/") return new Response("Peakoria rooms are open.\n");
-    if (!allowed(env, origin))
-      return new Response("Forbidden", { status: 403 });
-    const cors = {
-      "Access-Control-Allow-Origin": origin,
-      Vary: "Origin",
-      "Cache-Control": "no-store",
-    };
-    if (url.pathname === "/rooms") {
-      if (request.method !== "GET")
-        return new Response(null, { status: 405, headers: cors });
-      const rooms = await env.LOBBY.getByName("lobby").list();
-      return Response.json({ rooms }, { headers: cors });
-    }
-    const code = url.pathname.match(/^\/room\/([^/]+)$/)?.[1] ?? "";
-    if (!validCode(code)) return new Response("Not found", { status: 404 });
+    const url = new URL(request.url);
+    if (url.pathname === "/api/rooms" && request.method === "GET")
+      return json({ rooms: await env.LOBBY.getByName("lobby").list() });
+    const code = url.pathname.match(/^\/api\/room\/([^/]+)$/)?.[1] ?? "";
+    if (!validCode(code)) return json({ error: "not found" }, 404);
     if (request.headers.get("Upgrade") !== "websocket")
-      return new Response("Expected WebSocket", { status: 426 });
+      return json({ error: "expected websocket" }, 426);
+    if (!sameSite(request, url)) return json({ error: "forbidden" }, 403);
     return env.ROOM.getByName(code).fetch(request);
   },
 };

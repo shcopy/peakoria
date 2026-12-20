@@ -4,7 +4,8 @@ export * from "./protocol.js";
 
 // Every message passes through this server, so hikers never connect to each other.
 export const ROOMS_URL =
-  import.meta.env?.VITE_ROOMS_URL || "https://peakoria-rooms.shworks.app";
+  import.meta.env?.VITE_ROOMS_URL ||
+  (globalThis.location?.origin ?? "http://localhost:8787") + "/api";
 export const reasons = {
   missing: "找不到這個房間，可能已經關閉。可以自己開一間。",
   full: "房間已滿，請換一間。",

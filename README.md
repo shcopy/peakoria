@@ -34,20 +34,12 @@
 
 ## 房間伺服器
 
-程式在 server 資料夾，是一個 Cloudflare Worker，使用 Durable Objects，免費方案即可。**必須先部署伺服器，再發布遊戲**，否則多人模式會顯示連不上，單人不受影響。
+遊戲網頁與房間伺服器是同一個 Cloudflare Worker，設定在 wrangler.jsonc，推送 main 時一起部署，不需另外架設。只有 /api/ 開頭的請求會執行伺服器程式，其餘直接提供 dist 內的檔案。房間使用 Durable Objects，免費方案即可，超過每日額度時只有多人模式暫停。
 
-```sh
-cd server
-npm ci
-npx wrangler login
-npm run deploy
-```
-
-部署會建立 https://peakoria-rooms.shworks.app，前提是 shworks.app 在同一個 Cloudflare 帳號。打開該網址看到 Peakoria rooms are open. 即成功。也可在 Cloudflare 後台以 Git 連接本儲存庫，根目錄填 server，部署指令填 npx wrangler deploy。
-
-- 改用其他網址時，修改 server/wrangler.jsonc 的 routes，並在遊戲建置環境設定 VITE_ROOMS_URL。
-- 遊戲網域若有變更，請更新 ALLOWED_ORIGINS。
-- 本機開發先執行 npm --prefix server ci 與 npm run rooms，再以 VITE_ROOMS_URL=http://localhost:8787 npm run dev 啟動遊戲。
+- /api/rooms 回傳公開房間列表，/api/room/房號 是房間的 WebSocket 連線，只接受同網域的頁面。
+- 自訂網域沿用 Cloudflare 後台的設定。
+- 本機開發請先 npm run build，再開兩個終端機分別執行 npm run rooms 與 npm run dev。直接開 http://localhost:8787 可測試建置後的完整版本。
+- 已發布的 Durable Objects migrations 請勿修改，需要變更時新增一筆。
 
 ## 山友聊天室與山林互動
 

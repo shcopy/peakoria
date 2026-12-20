@@ -71,6 +71,10 @@ jobs:
                curl -fsS --max-time 10 "$site$ENTRY" -o game.js &&
                grep -Fq '多人登山' game.js; then
               echo "Verified $ENTRY on $site"
+              curl -fsS --max-time 10 "$site/api/rooms" | grep -Fq '"rooms"' || {
+                echo "::error::The game is live but the room server does not answer."
+                exit 1
+              }
               exit 0
             fi
             sleep 10

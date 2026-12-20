@@ -10,6 +10,7 @@ import {
 } from "./scoring.js";
 import * as T from "three";
 import { cleanMessage, RANGE } from "./events.js";
+import { createBattle, createRivals, SCATTER_COST } from "./battle.js";
 import { createWildlife, pinecone, distance } from "./wildlife.js";
 
 const $ = (id) => document.getElementById(id);
@@ -34,9 +35,14 @@ export function createForest({
   stop,
   shots,
   onImpact,
+  onReward,
+  jump,
+  sound,
+  earn,
 }) {
   const wild = createWildlife(scene, pathX, height),
-    party = team.party;
+    party = team.party,
+    rivals = createRivals(scene, pathX, height);
   const species = [...new Set(wild.animals.map((a) => a.name))];
   const portraits = new Map();
   function guide(container) {
@@ -199,6 +205,17 @@ export function createForest({
       if (d <= RANGE)
         options.push({ key: "p" + id, id, target: "peer", name: p.name, d });
     }
+    for (const r of rivals) {
+      const d = distance(r, state());
+      if (d <= RANGE)
+        options.push({
+          key: "r" + r.id,
+          id: r.id,
+          target: "rival",
+          name: r.name,
+          d,
+        });
+    }
     return options;
   }
   function updatePanel(now) {
@@ -217,7 +234,9 @@ export function createForest({
         ...list.map(
           (o) =>
             new Option(
-              (o.target === "animal" ? "動物 · " : "山友 · ") +
+              { animal: "動物 · ", peer: "山友 · ", rival: "挑戰者 · " }[
+                o.target
+              ] +
                 o.name +
                 "  " +
                 Math.round(o.d) +
@@ -249,9 +268,10 @@ export function createForest({
           : "採集松果 × 3、水果 × 3";
     $("gather").disabled =
       dist > 4 || wait > 0 || (s.cones >= 12 && s.berries >= 12);
-    const peer = selected?.target === "peer";
+    const peer = selected?.target === "peer",
+      rival = selected?.target === "rival";
     const fruit = selected
-      ? peer
+      ? peer || rival
         ? "野莓"
         : favorites[selected.name]
       : "水果";
@@ -260,21 +280,42 @@ export function createForest({
     for (const kind of ["toss", "feed"]) {
       const verb = kind === "feed" ? "餵" + fruit : "丟松果";
       const title =
-        verb + (selected ? " +" + pointsFor(kind, selected.target) : "");
+        verb +
+        (selected && !rival ? " +" + pointsFor(kind, selected.target) : "");
       if ($(kind).textContent !== title) $(kind).textContent = title;
     }
-    $("toss").disabled = !selected || !s.cones || now < cooldown;
+    $("toss").disabled = !selected || rival || !s.cones || now < cooldown;
     $("feed").disabled =
-      !selected || !s.berries || now < cooldown || needsUpdate;
+      !selected || rival || !s.berries || now < cooldown || needsUpdate;
+    $("smash").disabled = !selected || !s.berries || now < cooldown;
+    const runners = battle.contenders();
+    $("scatter").disabled =
+      s.berries < SCATTER_COST || runners.length < 2 || now < cooldown;
+    const backed = selected?.target === "animal" ? selected.id : -1;
+    $("scatterHint").textContent =
+      runners.length < 2
+        ? "附近動物不夠，往前走再辦搶食大會。"
+        : "會來搶：" +
+          runners
+            .map((a) => (a.id === backed ? "🎯" : "") + a.name)
+            .join("、") +
+          "。" +
+          (runners.some((a) => a.id === backed)
+            ? "猜中冠軍 +30。"
+            : "先在清單選一隻來猜冠軍。");
     $("wildHint").textContent = needsUpdate
       ? "這位山友需先重新整理遊戲才能接野莓。"
       : !s.cones && !s.berries
         ? "先到紅色果叢旁採集，每種最多帶 12 個。"
         : !selected
           ? "繼續沿山道尋找動物，或靠近山友。"
-          : peer
-            ? "野莓最多幫山友恢復 " + BERRY_STAMINA + " 點體力，松果不扣體力。"
-            : selected.name + " 喜歡" + fruit + "，果籃會自動配對。";
+          : rival
+            ? selected.name + " 想找人打水果大戰！先命中 3 次就贏。"
+            : peer
+              ? "野莓最多幫山友恢復 " +
+                BERRY_STAMINA +
+                " 點體力，松果不扣體力。"
+              : selected.name + " 喜歡" + fruit + "，果籃會自動配對。";
   }
   aim.onchange = () => updatePanel(performance.now());
   $("gather").onclick = () => {
@@ -344,10 +385,47 @@ export function createForest({
     save();
     close();
   }
+  const guessable = () => {
+    const id = targets().find((o) => o.key === aim.value);
+    return id?.target === "animal" ? id.id : -1;
+  };
+  function smash(choice) {
+    const now = performance.now();
+    if (!canAct() || busy() || !choice) return;
+    if (!state().berries) return tell("水果用完了，到果叢採集再戰");
+    if (!battle.smash(choice, now)) return;
+    stop();
+    cooldown = now + 1100;
+    if (choice.target !== "rival")
+      party.publish?.({ kind: "smash", target: choice.target, id: choice.id });
+    save();
+    close();
+  }
+  $("smash").onclick = () => smash(targets().find((o) => o.key === aim.value));
+  $("duelThrow").onclick = () => smash(battle.fighting);
+  $("scatter").onclick = () => {
+    const now = performance.now(),
+      s = state();
+    if (!canAct() || busy() || s.berries < SCATTER_COST) return;
+    const event = {
+      kind: "scatter",
+      ...battle.spotAhead(),
+      seed: Math.floor(Math.random() * 1e6),
+    };
+    if (!battle.scatter(event, guessable(), now)) return;
+    s.berries -= SCATTER_COST;
+    cooldown = now + 6500;
+    party.publish?.(event);
+    stop();
+    save();
+    close();
+  };
   $("feed").onclick = () => use("feed");
   $("toss").onclick = () => use("toss");
   party.onEvent = (event, id, p) => {
     if (event.kind === "chat") message(p.name, event.text);
+    else if (event.kind === "smash" || event.kind === "scatter")
+      battle.receive(event, id, p.name, performance.now());
     else launch(event, team.remote.get(id)?.model, performance.now(), p.name);
   };
   const pos = new T.Vector3();
@@ -357,6 +435,7 @@ export function createForest({
     return span;
   }
   const animalLabels = wild.animals.map(() => label()),
+    rivalLabels = rivals.map(() => label()),
     patchLabel = label();
   function mark(el, root, y, text) {
     pos.copy(root.position);
@@ -372,6 +451,38 @@ export function createForest({
     el.style.left = (pos.x + 1) * 50 + "%";
     el.style.top = (1 - pos.y) * 50 + "%";
   }
+  const battle = createBattle({
+    scene,
+    wild,
+    rivals,
+    team,
+    player,
+    state,
+    height,
+    jump,
+    active: canAct,
+    tell,
+    save,
+    earn: (kind, target) => {
+      const points = earn(kind, target);
+      onImpact({ kind });
+      return points;
+    },
+    reward: (type, name) => {
+      if (name && !state().fed.includes(name)) state().fed.push(name);
+      onReward(type, name);
+    },
+    label,
+    mark,
+    sound,
+    ui: {
+      box: $("duel"),
+      name: $("duelName"),
+      hearts: $("duelHearts"),
+      button: $("duelThrow"),
+      stop: $("duelStop"),
+    },
+  });
   function impact(f, now) {
     const { animal, target, event } = f,
       food = event.kind === "feed";
@@ -486,6 +597,7 @@ export function createForest({
       if (f.fruit) scene.remove(f.fruit);
     }
     flights.clear();
+    battle.reset();
     effects.clear();
     for (const a of wild.animals) a.until = 0;
     for (const p of wild.patches) p.ready = 0;
@@ -538,15 +650,20 @@ export function createForest({
       }
       if (e.target === input || e.target === aim) return true;
       if (e.ctrlKey || e.metaKey || e.altKey) return false;
+      if (e.code === "KeyQ" && battle.fighting) {
+        smash(battle.fighting);
+        return true;
+      }
       if ((e.code === "KeyT" && party.code) || e.code === "KeyG") {
         if (!e.repeat && canAct()) toggle(e.code === "KeyT" ? chat : panel);
         return true;
       }
       return false;
     },
-    frame(now) {
+    frame(now, dt) {
       wild.frame(now, state());
       animate(now);
+      battle.frame(now, dt);
       if (now > nextUpdate) {
         nextUpdate = now + 180;
         if (!panel.hidden) updatePanel(now);
@@ -561,6 +678,11 @@ export function createForest({
             $("chatHint").textContent = chatTip;
         }
       }
+      rivals.forEach((r, i) => {
+        if (canAct() && distance(r, state()) <= 12)
+          mark(rivalLabels[i], r.root, r.height, "⚔ " + r.name);
+        else rivalLabels[i].hidden = true;
+      });
       for (const a of wild.animals) {
         const tag = animalLabels[a.id];
         if (canAct() && a.until <= now && distance(a, state()) <= 10)

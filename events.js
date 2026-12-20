@@ -1,4 +1,5 @@
 // Room events are transient. One packet may arrive via both local tabs and WebRTC.
+import { SUMMIT } from "./world.js";
 export const RANGE = 14;
 // The index is the target ID on the network. Keep both clients on the same route.
 export const encounters = [
@@ -21,6 +22,16 @@ export const encounters = [
   ["獅子", -106],
   ["老虎", -124],
   ["東方神龍", -140],
+  ["熊貓", -157],
+  ["狐狸", -171],
+  ["企鵝", -190],
+  ["北極熊", -208],
+  ["無尾熊", -226],
+  ["陸龜", -252],
+  ["大象", -275],
+  ["長頸鹿", -318],
+  ["貓頭鷹", -342],
+  ["獨角獸", -368],
 ];
 export const zodiac = [
   "老鼠",
@@ -51,7 +62,18 @@ export function validEvent(e) {
   if (!e || !Number.isSafeInteger(e.seq) || e.seq <= 0) return false;
   if (e.kind === "chat")
     return !!cleanMessage(e.text) && cleanMessage(e.text) === e.text;
-  if (e.kind !== "toss" && e.kind !== "feed") return false;
+  if (e.kind === "scatter")
+    return (
+      Number.isFinite(e.x) &&
+      Math.abs(e.x) < 60 &&
+      Number.isFinite(e.z) &&
+      e.z > SUMMIT - 12 &&
+      e.z < 180 &&
+      Number.isInteger(e.seed) &&
+      e.seed >= 0 &&
+      e.seed < 1e6
+    );
+  if (!["toss", "feed", "smash"].includes(e.kind)) return false;
   if (e.target === "animal")
     return Number.isInteger(e.id) && e.id >= 0 && e.id < encounters.length;
   return (

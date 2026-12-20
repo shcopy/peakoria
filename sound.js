@@ -110,7 +110,7 @@ export class MountainSound {
   }
   cue(type){
     if(!this.ctx||!this.enabled||this.ctx.state!=='running')return;
-    const now=this.ctx.currentTime,notes=type==='summit'?[67,71,74,79,86]:type==='pickup'?[79,83,86]:type==='rest'?[67,71,76]:[74,79];
+    const now=this.ctx.currentTime,notes=type==='summit'?[67,71,74,79,86]:type==='pickup'?[79,83,86]:type==='splat'?[52,45]:type==='rest'?[67,71,76]:[74,79];
     notes.forEach((n,i)=>this.tone(n,now+i*.12,.75,.12,this.fx,'sine',.02));
   }
 }

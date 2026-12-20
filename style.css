@@ -1596,3 +1596,218 @@ body:has(#roomstrip:not([hidden])) .map {
     padding: 7px 14px;
   }
 }
+
+/* 3.0: pace, photo mode, duels, characters and climb records */
+.pace b {
+  font-variant-numeric: tabular-nums;
+}
+.pace .slow {
+  color: #ffb27d;
+}
+.pace .fast {
+  color: #9df0b1;
+}
+#posePanel {
+  bottom: 110px;
+}
+#poses {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+#ui #poses button {
+  min-height: 40px;
+  padding: 4px;
+  font-size: 12px;
+}
+#ui #poses [aria-pressed="true"] {
+  border-color: #efc16e;
+  background: #efc16e33;
+  color: #ffe1a0;
+}
+#poseName {
+  font-size: 12px;
+  color: #c6ddce;
+}
+#ui #shutter,
+#ui #duelThrow {
+  background: #c9752c;
+  border-color: #ffd18f;
+  font-weight: 700;
+}
+#countdown {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 110px;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 4px 24px #0009;
+}
+#duel {
+  position: absolute;
+  left: 50%;
+  bottom: 118px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  width: max-content;
+  max-width: 92vw;
+}
+#duel div {
+  display: grid;
+  font-size: 13px;
+}
+#duel button {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+#interactHint {
+  z-index: 1;
+}
+.heroGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0;
+}
+.heroGrid button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px 2px 7px;
+  font-size: 12px;
+  background: radial-gradient(ellipse at 50% 40%, #49665b, #233d34);
+}
+.heroGrid canvas {
+  width: 100%;
+  max-width: 82px;
+  height: auto;
+}
+.heroGrid [aria-pressed="true"] {
+  border-color: #efc16e;
+  color: #ffda8d;
+  background: radial-gradient(ellipse at 50% 40%, #77704c, #3b4332);
+}
+.modal #heroes .swatches {
+  justify-content: center;
+  margin-bottom: 14px;
+}
+#heroes .swatches {
+  display: flex;
+}
+.startLinks {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.tabs,
+.sorts {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+}
+.tabs button,
+.sorts button {
+  flex: 1;
+  min-height: 40px;
+  font-size: 13px;
+}
+.sorts button {
+  min-height: 34px;
+  font-size: 12px;
+}
+.tabs [aria-pressed="true"],
+.sorts [aria-pressed="true"] {
+  background: #efc16e2b;
+  border-color: #efc16e;
+  color: #ffda8d;
+}
+.entry {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: 5px;
+  background: #ffffff0a;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.entry.own {
+  background: #efc16e1f;
+}
+.entry i {
+  font-style: normal;
+  text-align: center;
+  color: #ffda8d;
+}
+.entry span {
+  display: grid;
+}
+.entry span + span {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.entry small {
+  font-size: 11px;
+  color: #b5d1c0;
+}
+@media (max-width: 750px), (pointer: coarse) {
+  .pace {
+    font-size: 11px;
+  }
+  #posePanel {
+    bottom: 70px;
+  }
+  #ui:has(#posePanel:not([hidden])) .mobile {
+    visibility: hidden;
+  }
+  #duel {
+    bottom: auto;
+    top: 150px;
+  }
+  #ui:has(#duel:not([hidden])) :is(.mission, .map) {
+    visibility: hidden;
+  }
+}
+@media (max-height: 530px) {
+  #posePanel {
+    bottom: 12px;
+  }
+  #duel {
+    top: 56px;
+  }
+}
+
+#ui:has(#posePanel:not([hidden])) :is(.hud, .map, .keyboard) {
+  visibility: hidden;
+}
+@media (max-width: 540px) {
+  #posePanel {
+    left: 10px;
+    right: 10px;
+    width: auto;
+  }
+}
+@media (max-width: 750px), (pointer: coarse) {
+  #duel {
+    left: auto;
+    right: 10px;
+    top: 100px;
+    transform: none;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 178px;
+  }
+  #duel div {
+    grid-column: 1 / -1;
+  }
+  #duel button {
+    padding: 0 4px;
+  }
+}

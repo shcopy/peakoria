@@ -10,6 +10,7 @@ import {
   cleanName,
 } from "./online.js";
 import { hiker, colors } from "./hiker.js";
+import { heroPicker } from "./hero-ui.js";
 import * as T from "three";
 const $ = (id) => document.getElementById(id);
 const invited = () =>
@@ -29,9 +30,11 @@ export function createTeam({
   hasSave,
   exitParty,
   openBook,
+  openHero,
+  look,
+  onSummit,
 }) {
   let nickname = "山友" + (Math.floor(Math.random() * 900) + 100),
-    color = 0,
     waveEnd = 0,
     liveStatus = "",
     remote = new Map();
@@ -39,14 +42,14 @@ export function createTeam({
     nickname = cleanName(localStorage.getItem("peakoria-nick")) || nickname;
   } catch {}
   const party = new Party({
-    read: () => ({ ...getPose(), name: nickname, color }),
+    read: () => ({ ...getPose(), name: nickname, ...look }),
     arrive(id, p, wave) {
       let member = remote.get(id);
       if (!member) {
         const label = document.createElement("span");
         label.className = "nameplate";
         $("labels").appendChild(label);
-        const model = hiker(p.color);
+        const model = hiker(p.color, p.hero);
         scene.add(model);
         member = {
           model,
@@ -65,7 +68,10 @@ export function createTeam({
         member.wave = performance.now() + 1900;
         tell(p.name + " 向大家揮手！");
       }
-      if (!member.win && p.win) tell(p.name + " 已登頂！");
+      if (!member.win && p.win) {
+        tell(p.name + " 已登頂！");
+        onSummit(p);
+      }
       member.win = p.win;
       member.label.textContent =
         (p.win ? "⚑ " : wave || member.wave > performance.now() ? "👋 " : "") +
@@ -106,7 +112,7 @@ export function createTeam({
         {
           id: party.id,
           name: nickname + "（你）",
-          color,
+          color: look.color,
           score: own.score,
           win: own.win,
           title: own.title,
@@ -164,32 +170,11 @@ export function createTeam({
     c.innerHTML =
       "<h2>多人登山</h2><p>最多 " +
       CAPACITY +
-      ' 人同遊。建立房間後分享連結，或輸入好友的 12 碼房號加入。</p><form id="teamForm"><label>暱稱<input required maxlength="12" autocomplete="off" id="nick"></label><fieldset><legend>外套顏色</legend><div class="swatches">' +
-      colors
-        .map(
-          (v, i) =>
-            '<button type="button" aria-label="' +
-            ["琥珀橘", "湖水藍", "楓葉紅", "紫羅蘭", "苔蘚綠"][i] +
-            '" data-color="' +
-            i +
-            '" style="background:' +
-            v +
-            '"></button>',
-        )
-        .join("") +
-      '</div></fieldset><label>好友房號<input id="roomInput" maxlength="16" placeholder="輸入 12 碼，或建立新房間" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div id="teamError" role="alert"></div><button class="primary" id="joinParty" type="submit">加入房間</button><button class="secondary" id="newParty" type="button">建立新房間</button></form><p class="notice">使用公開 Nostr 中繼站協助配對。WebRTC 直連時隊友可能得知你的 IP，請只邀請信任的朋友。</p><button class="plain" id="teamBack">返回</button>';
+      ' 人同遊。建立房間後分享連結，或輸入好友的 12 碼房號加入。</p><form id="teamForm"><label>暱稱<input required maxlength="12" autocomplete="off" id="nick"></label><fieldset><legend>角色與外套</legend><div id="teamHero"></div></fieldset><label>好友房號<input id="roomInput" maxlength="16" placeholder="輸入 12 碼，或建立新房間" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div id="teamError" role="alert"></div><button class="primary" id="joinParty" type="submit">加入房間</button><button class="secondary" id="newParty" type="button">建立新房間</button></form><p class="notice">使用公開 Nostr 中繼站協助配對。WebRTC 直連時隊友可能得知你的 IP，請只邀請信任的朋友。</p><button class="plain" id="teamBack">返回</button>';
     $("nick").value = nickname;
     if (validCode(invited())) $("roomInput").value = displayCode(invited());
-    const swatches = [...c.querySelectorAll("[data-color]")];
-    let choice = color;
-    const pick = (i) => {
-      choice = i;
-      swatches.forEach((el, k) =>
-        el.setAttribute("aria-pressed", String(k === i)),
-      );
-    };
-    swatches.forEach((el, k) => (el.onclick = () => pick(k)));
-    pick(choice);
+    const choice = { ...look };
+    heroPicker($("teamHero"), choice, () => {});
     const enable = () => {
       const yes = !!$("roomInput").value.trim();
       $("joinParty").disabled = !yes;
@@ -217,8 +202,8 @@ export function createTeam({
         return;
       }
       nickname = name;
-      color = choice;
-      setPlayer(color);
+      Object.assign(look, choice);
+      setPlayer();
       try {
         localStorage.setItem("peakoria-nick", nickname);
       } catch {}
@@ -249,7 +234,8 @@ export function createTeam({
       (hasSave()
         ? '<button class="plain" id="resumeSaved">繼續上次旅程</button>'
         : "") +
-      '<button class="plain" id="startBook">登山手冊</button>';
+      '<div class="startLinks"><button class="plain" id="startHero">選擇角色</button><button class="plain" id="startBook">登山手冊</button></div>';
+    $("startHero").onclick = openHero;
     $("startBook").onclick = openBook;
     $("begin").onclick = () => play(false);
     $("multiStart").onclick = showParty;
@@ -304,6 +290,7 @@ export function createTeam({
         m.action,
         p.cargo === true,
       );
+      if (p.stance && !m.action) m.model.userData.strike(p.stance, now / 1000);
       head.copy(m.model.position);
       head.y += 2.25;
       head.project(camera);
@@ -332,6 +319,7 @@ export function createTeam({
   });
   return {
     remote,
+    nickname: () => nickname,
     refreshRanks,
     models: () => [...remote.values()].map((m) => m.model),
     frame,

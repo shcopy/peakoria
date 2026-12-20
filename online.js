@@ -1,6 +1,9 @@
 import { validScore } from "./scoring.js";
 import { acceptEvent, validEvent } from "./events.js";
 import { validTitle } from "./book.js";
+import { validHero } from "./heroes.js";
+import { validStance } from "./poses.js";
+import { SUMMIT } from "./world.js";
 export const CAPACITY = 8;
 const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 export const makeCode = () =>
@@ -27,7 +30,7 @@ export function validPose(p) {
     !!cleanName(p.name) &&
     [p.x, p.z, p.a, p.j].every(Number.isFinite) &&
     Math.abs(p.x) < 48 &&
-    p.z >= -153 &&
+    p.z >= SUMMIT - 8 &&
     p.z <= 175 &&
     Math.abs(p.a) <= 3.15 &&
     p.j >= 0 &&
@@ -39,6 +42,10 @@ export function validPose(p) {
     typeof p.win === "boolean" &&
     (p.score === undefined || validScore(p.score)) &&
     validTitle(p.title) &&
+    validHero(p.hero) &&
+    validStance(p.stance) &&
+    (p.time === undefined ||
+      (Number.isFinite(p.time) && p.time >= 0 && p.time < 1e6)) &&
     Number.isSafeInteger(p.seq) &&
     p.seq >= 0 &&
     (p.action === undefined ||
@@ -70,7 +77,7 @@ export class Party {
       if (version !== this.version) return;
       const room = (this.room = joinRoom(
         {
-          appId: "shcopy/peakoria-v2",
+          appId: "shcopy/peakoria-v3",
           identity: "none",
           password: code,
           maxUsers: CAPACITY,
@@ -155,7 +162,7 @@ export class Party {
       // Local tabs use the same peer ID as the direct data channel.
       if (typeof window !== "undefined" && "BroadcastChannel" in window) {
         const channel = (this.local = new BroadcastChannel(
-          "peakoria-v2-" + code,
+          "peakoria-v3-" + code,
         ));
         channel.onmessage = ({ data }) => {
           if (!data?.id) return;

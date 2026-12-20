@@ -1,4 +1,5 @@
-import { achievements, clock, unlocked } from "./book.js";
+import { achievements, clock, sortLog, unlocked } from "./book.js";
+import { heroAt } from "./heroes.js";
 
 const node = (tag, text, className) => {
   const el = document.createElement(tag);
@@ -6,7 +7,59 @@ const node = (tag, text, className) => {
   if (className) el.className = className;
   return el;
 };
+let tab = "medals",
+  order = "time";
+function choices(options, current, pick, className) {
+  const row = node("div", "", className);
+  for (const [key, text] of options) {
+    const b = node("button", text);
+    b.setAttribute("aria-pressed", String(key === current));
+    b.onclick = () => pick(key);
+    row.append(b);
+  }
+  return row;
+}
+function logTable(log, redraw) {
+  const box = node("div", "", "log");
+  box.append(
+    choices(
+      [
+        ["time", "依時間"],
+        ["score", "依分數"],
+        ["at", "依日期"],
+      ],
+      order,
+      (key) => {
+        order = key;
+        redraw();
+      },
+      "sorts",
+    ),
+  );
+  if (!log.length)
+    box.append(node("p", "還沒有紀錄。登頂後會記下你和同隊山友的成績。"));
+  sortLog(log, order).forEach((e, i) => {
+    const row = node("div", "", e.own ? "entry own" : "entry"),
+      who = node("span"),
+      mark = node("span");
+    who.append(
+      node("b", e.name + (e.own ? "（你）" : "")),
+      node(
+        "small",
+        heroAt(e.hero).name +
+          " · " +
+          new Date(e.at).toLocaleDateString("zh-TW") +
+          (e.party ? " · 組隊" : ""),
+      ),
+    );
+    mark.append(node("b", clock(e.time)), node("small", e.score + " 分"));
+    row.append(node("i", String(i + 1)), who, mark);
+    box.append(row);
+  });
+  return box;
+}
 export function renderBook(container, book, back) {
+  const redraw = () => renderBook(container, book, back);
   const d = book.data,
     done = new Set(unlocked(d).map((a) => a.id));
   const top = node("div", "", "guideTop"),
@@ -51,14 +104,32 @@ export function renderBook(container, book, back) {
     };
     list.append(card);
   }
+  const hint = node(
+    "p",
+    "點選已達成的成就可設為稱號，組隊時會顯示在暱稱旁。再點一次取消。",
+  );
+  const tabs = choices(
+    [
+      ["medals", "成就"],
+      ["log", "山友成績記錄"],
+    ],
+    tab,
+    (key) => {
+      tab = key;
+      redraw();
+    },
+    "tabs",
+  );
   container.replaceChildren(
     top,
     node("strong", "成就 " + done.size + " / " + achievements.length),
     records,
-    node(
-      "p",
-      "點選已達成的成就可設為稱號，組隊時會顯示在暱稱旁。再點一次取消。",
-    ),
-    list,
+    tabs,
+    ...(tab === "log"
+      ? [
+          logTable(d.log, redraw),
+          node("p", "保存在這個瀏覽器，最多 60 筆。山友的成績來自對方裝置。"),
+        ]
+      : [hint, list]),
   );
 }

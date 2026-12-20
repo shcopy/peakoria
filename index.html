@@ -21,7 +21,7 @@
           <div><strong>PEAKORIA</strong><small>峰境物語</small></div>
         </div>
         <div class="trail-title">
-          <span class="dot"></span> 雲海山徑 <span id="weather">晴朗</span>
+          <span class="dot"></span> 雲海山徑 <span id="weather">☀ 晴朗</span>
         </div>
         <div class="header-actions">
           <button
@@ -52,6 +52,9 @@
           <div class="bar"><i id="stBar"></i></div>
           <div class="stat"><span>◈ 水分</span><b id="waterText">100%</b></div>
           <div class="bar blue"><i id="waterBar"></i></div>
+          <div class="stat pace">
+            <span>👣 速度</span><b id="paceText">100%</b>
+          </div>
           <div class="alt">
             <div>
               <small>海拔</small
@@ -64,7 +67,7 @@
           </div>
         </div>
         <div class="glass mission">
-          <div class="eyebrow">目前任務 <span id="stageNum">01 / 06</span></div>
+          <div class="eyebrow">目前任務 <span id="stageNum">01 / 11</span></div>
           <h2 id="objective">前往迷霧森林</h2>
           <p id="description">沿著山徑與黃色路標前進。</p>
           <div class="bar progress"><i id="progressBar"></i></div>
@@ -91,10 +94,32 @@
         <div class="choices">
           <button id="toss">丟松果</button><button id="feed">餵水果</button>
         </div>
+        <div class="choices">
+          <button id="smash">水果大戰</button
+          ><button id="scatter">搶食大會 −3</button>
+        </div>
+        <small id="scatterHint"></small>
         <small id="wildHint" role="status"></small>
         <button id="guideBtn">動物圖鑑</button>
         <small>遊戲限定，野外請勿餵食或驚擾動物。</small>
       </section>
+      <section id="posePanel" class="trailPanel" hidden>
+        <div class="panelTitle">
+          <strong>拍照</strong><span id="poseName">選一個姿勢</span
+          ><button aria-label="收起拍照" id="poseClose">×</button>
+        </div>
+        <div id="poses"></div>
+        <div class="choices">
+          <button id="flip">轉到背面</button><button id="timer">3 秒倒數</button
+          ><button id="shutter">拍照</button>
+        </div>
+      </section>
+      <div id="countdown" hidden></div>
+      <div id="duel" class="glass" hidden>
+        <div><b id="duelName"></b><span id="duelHearts"></span></div>
+        <button id="duelThrow">丟水果</button
+        ><button id="duelStop">休戰</button>
+      </div>
       <section id="chatPanel" class="trailPanel" hidden>
         <div class="panelTitle">
           <strong>山友聊天室</strong><span id="chatCount"></span
@@ -129,7 +154,7 @@
           <span><kbd>W A S D</kbd> 移動</span><span><kbd>Shift</kbd> 跑步</span
           ><span><kbd>Space</kbd> 跳躍</span><span><kbd>E</kbd> 互動</span
           ><span><kbd>R</kbd> 喝水 <kbd>F</kbd> 吃飯</span
-          ><span>拖曳 旋轉視角</span>
+          ><span><kbd>Q</kbd> 丟水果</span>
         </div>
         <div class="actions">
           <button id="waterBtn" title="飲水 (R)">

@@ -1,5 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { heroAt, headgear } from "./heroes.js";
+import { strike } from "./poses.js";
 export const colors = ["#ed8922", "#379fbc", "#d6534c", "#8671c9", "#88ab45"];
 const geometries = new Map(),
   materials = new Map();
@@ -61,10 +63,8 @@ function tube(p, c, x, y, z, r, b, h) {
     z,
   );
 }
-const skin = "#d49570",
-  hair = "#372620",
-  pants = "#394551",
-  cord = "#252e2c",
+const base = { skin: "#d49570", hair: "#372620", pants: "#394551" };
+const cord = "#252e2c",
   belt = "#233e3a",
   leather = "#805537",
   cream = "#e5c997";
@@ -92,7 +92,7 @@ function reach(arm, elbow, grip, blend) {
   arm.quaternion.slerp(upper, blend);
   elbow.quaternion.slerp(upper.invert().multiply(lower), blend);
 }
-function provisions(torso, head, { arm, elbow }, spare) {
+function provisions(torso, head, { arm, elbow }, spare, skin) {
   const bottle = joint(torso, 0, 0, 0),
     rice = joint(torso, 0, 0, 0);
   bottle.name = "canteen";
@@ -177,7 +177,9 @@ function provisions(torso, head, { arm, elbow }, spare) {
   };
 }
 
-export function hiker(color = 0) {
+export function hiker(color = 0, hero = 0) {
+  const look = heroAt(hero),
+    { skin, hair, pants } = { ...base, ...look };
   const root = new T.Group(),
     hip = joint(root, 0, 0.95, 0),
     torso = joint(hip, 0, 0.02, 0),
@@ -198,12 +200,16 @@ export function hiker(color = 0) {
   oval(head, hair, 0, 0.131, 0.012, 0.155, 0.185, 0.156);
   oval(head, hair, 0, 0.005, 0.129, 0.065, 0.09, 0.072);
   oval(head, hair, 0.021, -0.05, 0.196, 0.054, 0.122, 0.054).rotation.x = -0.45;
-  tube(head, cream, 0, 0.199, -0.025, 0.246, 0.255, 0.022).userData.cap = true;
-  tube(head, "#d1b384", 0, 0.257, -0.017, 0.146, 0.17, 0.12).userData.cap =
-    true;
-  oval(head, cream, 0, 0.313, -0.016, 0.146, 0.026, 0.146).userData.cap = true;
-  tube(head, leather, 0, 0.226, -0.016, 0.167, 0.174, 0.032).userData.cap =
-    true;
+  if (look.hat === "explorer") {
+    tube(head, cream, 0, 0.199, -0.025, 0.246, 0.255, 0.022).userData.cap =
+      true;
+    tube(head, "#d1b384", 0, 0.257, -0.017, 0.146, 0.17, 0.12).userData.cap =
+      true;
+    oval(head, cream, 0, 0.313, -0.016, 0.146, 0.026, 0.146).userData.cap =
+      true;
+    tube(head, leather, 0, 0.226, -0.016, 0.167, 0.174, 0.032).userData.cap =
+      true;
+  } else headgear(look.hat, head, { oval, box, tube }, coat);
   for (const s of [-1, 1]) {
     oval(head, skin, s * 0.14, 0.07, 0, 0.024, 0.043, 0.024);
     oval(head, "#203133", s * 0.064, 0.095, -0.158, 0.062, 0.041, 0.018);
@@ -306,7 +312,13 @@ export function hiker(color = 0) {
     box(cargo, coat, s * 0.136, 0, 0, 0.032, 0.198, 0.23);
   box(cargo, cream, 0, 0, 0.114, 0.12, 0.038, 0.01);
   box(cargo, cream, 0, 0, 0.114, 0.038, 0.12, 0.01);
-  const gesture = provisions(torso, head, arms[0], spare);
+  const gesture = provisions(torso, head, arms[0], spare, skin);
+  // Two raised fingers, only shown by the peace-sign pose.
+  const vee = (arms[0].vee = joint(arms[0].elbow, 0, -0.39, -0.012));
+  for (const s of [-1, 1])
+    oval(vee, skin, s * 0.028, -0.035, 0, 0.014, 0.062, 0.015).rotation.z =
+      s * 0.3;
+  vee.visible = false;
   let phase = 0,
     walk = 0;
   root.userData.color = color;
@@ -359,6 +371,8 @@ export function hiker(color = 0) {
     hip.position.y -= 0.12 * w;
     torso.rotation.x -= 0.22 * w;
   };
+  root.userData.strike = (id, t) =>
+    strike({ hip, torso, head, legs, arms }, id, t);
   root.userData.animate = (
     dt,
     gait,
@@ -368,11 +382,13 @@ export function hiker(color = 0) {
     carrying = false,
   ) => {
     root.userData.handsBusy = !!action;
+    vee.visible = false;
     cargo.visible = carrying;
     walk = T.MathUtils.damp(walk, gait ? 1 : 0, 12, dt);
     phase += dt * (gait === 2 ? 12 : 8) * walk;
     const stride = Math.sin(phase) * walk;
     torso.rotation.z = 0;
+    head.rotation.z = 0;
     torso.rotation.x = -0.09 - 0.05 * walk;
     torso.rotation.y = stride * 0.125;
     hip.position.y = 0.95 + 0.034 * Math.abs(stride);
@@ -381,6 +397,7 @@ export function hiker(color = 0) {
         { arm, elbow, s } = arms[i];
       const step = stride * s,
         lift = Math.max(0, Math.cos(phase) * s) * walk;
+      thigh.rotation.z = 0;
       thigh.rotation.x = step * 0.47 + lift * 0.26 + jump * 0.23;
       shin.rotation.x = -lift * 0.84 - jump * 0.44;
       foot.rotation.x = -thigh.rotation.x - shin.rotation.x * 0.73;
@@ -389,12 +406,15 @@ export function hiker(color = 0) {
       if (s === -1)
         arm.rotation.z =
           wave > 0 && !action ? -2.45 + 0.28 * Math.sin(wave * 14) : -0.11;
-      if (elbow.userData.pole)
+      if (elbow.userData.pole) {
+        elbow.userData.pole.visible = true;
         elbow.userData.pole.rotation.x =
           -elbow.rotation.x - arm.rotation.x + 0.12 + step * 0.24;
+      }
     }
     gesture(action);
   };
+  root.scale.setScalar(look.size ?? 1);
   root.traverse((o) => {
     if (o.isMesh) o.userData.hikerPart = true;
   });

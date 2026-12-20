@@ -1,4 +1,5 @@
 import * as T from "three";
+import { moreAnimal } from "./fauna-more.js";
 
 const sphere = new T.SphereGeometry(1, 9, 7),
   mats = new Map();
@@ -123,7 +124,7 @@ function woodlandAnimal(root, type) {
 const gold = 0xffb631,
   rose = 0xec8a79,
   brown = 0x61321b;
-function strand(parent, c, r, path) {
+export function strand(parent, c, r, path) {
   const from = new T.Vector3(),
     to = new T.Vector3(),
     up = new T.Vector3(0, 1, 0);
@@ -146,7 +147,7 @@ function strand(parent, c, r, path) {
   }
 }
 const sides = [-1, 1];
-function eyes(parent, x, y, z, size = 0.05) {
+export function eyes(parent, x, y, z, size = 0.05) {
   for (const s of sides) {
     oval(parent, dark, s * x, y, z, size, size * 1.15, size);
     oval(
@@ -401,13 +402,15 @@ const coats = {
   綿羊: [0xfff2d7, 0.55, 0.97],
   山犬: [0xba6430, 0.51, 0.89],
   野豬: [0x724433, 0.46, 1.04],
+  獨角獸: [0xfffaf4, 0.82, 1.15],
 };
 function beast(root, name) {
   const [fur, h, scale] = coats[name];
   root.scale.setScalar(scale);
   const lion = name === "獅子",
     tiger = name === "老虎",
-    horse = name === "馬",
+    unicorn = name === "獨角獸",
+    horse = name === "馬" || unicorn,
     mouse = name === "老鼠",
     ox = name === "水牛",
     sheep = name === "綿羊",
@@ -467,7 +470,7 @@ function beast(root, name) {
   const snout = horse ? 0.48 : mouse || boar ? 0.419 : 0.367;
   oval(
     head,
-    horse ? 0x6b3825 : sheep || ox || boar ? face : cream,
+    unicorn ? 0xffdfe6 : horse ? 0x6b3825 : sheep || ox || boar ? face : cream,
     0,
     horse ? 0.112 : 0.161,
     0.278,
@@ -538,7 +541,7 @@ function beast(root, name) {
     for (let i = 0; i < 6; i++)
       oval(
         root,
-        dark,
+        unicorn ? [0xff9ac1, 0xb79cf2, 0x8fd3f4][i % 3] : dark,
         0,
         h + 0.256 + i * 0.122,
         0.167 + i * 0.047,
@@ -547,6 +550,8 @@ function beast(root, name) {
         0.108,
       ).rotation.x = -0.28;
     oval(head, cream, 0, 0.309, 0.319, 0.052, 0.185, 0.038).rotation.x = -0.42;
+    if (unicorn)
+      oval(head, gold, 0, 0.6, 0.2, 0.045, 0.24, 0.045).rotation.x = 0.35;
   } else if (ox) {
     for (const s of sides)
       strand(head, cream, 0.077, [
@@ -603,7 +608,16 @@ function beast(root, name) {
     oval(root, 0xb22c1a, 0, h + 0.154, 0.354, 0.253, 0.061, 0.269);
   }
   if (horse) {
-    oval(tail, dark, 0, -0.238, -0.21, 0.101, 0.41, 0.143).rotation.x = 0.38;
+    oval(
+      tail,
+      unicorn ? 0xc59cf0 : dark,
+      0,
+      -0.238,
+      -0.21,
+      0.101,
+      0.41,
+      0.143,
+    ).rotation.x = 0.38;
   } else if (mouse || dog || boar) {
     strand(tail, mouse ? rose : fur, mouse ? 0.036 : dog ? 0.115 : 0.036, [
       [0, 0, 0],
@@ -636,8 +650,10 @@ function beast(root, name) {
 }
 export function modelFor(root, name) {
   const legacy = ["梅花鹿", "野兔", "赤腹松鼠"].indexOf(name);
-  const parts =
-    legacy >= 0
+  const extra = moreAnimal(root, name);
+  const parts = extra
+    ? extra
+    : legacy >= 0
       ? woodlandAnimal(root, legacy)
       : name === "猴子"
         ? monkey(root)
@@ -650,8 +666,16 @@ export function modelFor(root, name) {
   const mouth = group(
     parts.head,
     0,
-    legacy >= 0 ? 0.26 : 0.15,
-    name === "馬" ? 0.53 : name === "青蛇" ? 0.35 : legacy >= 0 ? 0.52 : 0.426,
+    extra ? extra.mouth[0] : legacy >= 0 ? 0.26 : 0.15,
+    extra
+      ? extra.mouth[1]
+      : name === "馬" || name === "獨角獸"
+        ? 0.53
+        : name === "青蛇"
+          ? 0.35
+          : legacy >= 0
+            ? 0.52
+            : 0.426,
   );
   const height = new T.Box3().setFromObject(root).max.y + 0.17;
   return { ...parts, mouth, height };

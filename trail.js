@@ -54,6 +54,19 @@ export function createTrail(scene, pathX, height, cube, mat) {
         cube(0.084, 0.78, 0.82, orange, 0.34 * s, 0.39, 0, parcel);
       cube(0.35, 0.105, 0.055, ivory, 0, 0.4, 0.41, parcel);
       cube(0.105, 0.35, 0.055, ivory, 0, 0.4, 0.41, parcel);
+    } else if (i === 4) {
+      cube(0.5, 0.3, 0.5, stone, 0, 0.15, 0, site);
+      cube(0.12, 1.7, 0.12, dark, 0, 1.1, 0, site);
+      cube(0.46, 0.5, 0.46, orange, 0, 2, 0, site);
+      cube(0.6, 0.1, 0.6, dark, 0, 2.3, 0, site);
+    } else if (i === 5) {
+      cube(1, 0.7, 1, stone, 0, 0.35, 0, site);
+      plank = new T.Group();
+      site.add(plank);
+      plank.position.y = 1.35;
+      cube(1.15, 0.14, 0.14, ivory, 0, 0, 0, plank);
+      cube(0.14, 1.15, 0.14, ivory, 0, 0, 0, plank);
+      cube(0.34, 0.34, 0.2, orange, 0, 0, 0, plank);
     } else {
       cube(0.07, 2, 0.07, dark, 0, 1, 0, site);
       cube(0.99, 0.59, 0.05, orange, -0.49, 1.61, 0, site);
@@ -77,8 +90,8 @@ export function createTrail(scene, pathX, height, cube, mat) {
         pin.rotation.y = t * 1.65;
         pin.position.y = 2.7 + Math.sin(t * 3) * 0.14;
         if (plank) {
-          plank.rotation.z = s.task === 0 ? (align(s.elapsed) - 0.5) * 1.25 : 0;
-          plank.children[0].material = s.task === 0 ? orange : mint;
+          plank.rotation.z = s.task === i ? (align(s.elapsed) - 0.5) * 1.25 : 0;
+          plank.children[0].material = s.task <= i ? orange : mint;
         }
         if (parcel) parcel.visible = s.task < 3;
       });

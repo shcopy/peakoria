@@ -1,12 +1,31 @@
-import { rules, score } from "./scoring.js";
-import { createBook, clock } from "./book.js";
+import { rules, score, earn } from "./scoring.js";
+import { createBook, clock, BADGES } from "./book.js";
 import { renderBook } from "./book-ui.js";
+import { heroPicker } from "./hero-ui.js";
+import { heroes, heroAt } from "./heroes.js";
+import { createPhotoMode } from "./camera-mode.js";
+import { createEnvirons } from "./environs.js";
+import {
+  stages,
+  zones,
+  zoneAt,
+  tintAt,
+  weathers,
+  entryWeather,
+  nextWeather,
+  terrainSpeed,
+  glide,
+  gust,
+  CAMPS,
+  SUMMIT,
+} from "./world.js";
 import { createForest } from "./forest.js";
 import {
   SUPPLIES,
   replenish,
   tryTask,
   completed,
+  QUESTS,
   align,
   stops,
 } from "./adventure.js";
@@ -51,6 +70,8 @@ try {
     player,
     team,
     pickups,
+    zoneAt,
+    zones,
   }));
   console.info("WebGL unavailable: using projected 3D canvas renderer");
 }
@@ -113,15 +134,15 @@ function mesh(g, m, x = 0, y = 0, z = 0, parent = scene, cast = true) {
   return o;
 }
 const moss = texture();
-moss.repeat.set(45, 85);
+moss.repeat.set(45, 143);
 const soil = mat(0x527b54, {
   vertexColors: true,
   map: moss,
   flatShading: false,
 });
-const ground = new THREE.PlaneGeometry(230, 420, 140, 240);
+const ground = new THREE.PlaneGeometry(230, 710, 140, 400);
 ground.rotateX(-Math.PI / 2);
-ground.translate(0, 0, -20);
+ground.translate(0, 0, -115);
 const pos = ground.attributes.position;
 const colors = [];
 const green = new THREE.Color(),
@@ -131,35 +152,50 @@ for (let i = 0; i < pos.count; i++) {
     z = pos.getZ(i);
   pos.setY(i, height(x, z));
   green.set(palette[Math.floor(rand() * palette.length)]);
-  colors.push(0.74 + green.r, 0.52 + green.g, 0.48 + green.b);
+  const grass = [0.74 + green.r, 0.52 + green.g, 0.48 + green.b];
+  const shade = 0.92 + rand() * 0.16;
+  colors.push(...(z > -160 ? grass : tintAt(z, grass).map((c) => c * shade)));
 }
 ground.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
 ground.computeVertexNormals();
 soil.color.set(0xffffff);
 mesh(ground, soil, 0, 0, 0, scene, false);
-const routeV = [],
+const pathTint = {
+  snow: [1.5, 1.9, 3.4],
+  lava: [0.5, 0.4, 0.5],
+  star: [0.8, 0.85, 2.2],
+};
+const routeC = [],
+  routeV = [],
   routeI = [];
-for (let i = 0; i <= 680; i++) {
+for (let i = 0; i <= 1150; i++) {
   const z = 180 - i * 0.5,
     x = pathX(z),
     w = 2.3 + Math.sin(z * 0.1) * 0.25;
-  for (let side of [-1, 1])
+  for (let side of [-1, 1]) {
+    routeC.push(...(pathTint[zoneAt(z)] ?? [1, 1, 1]));
     routeV.push(x + side * w, height(x + side * w, z) + 0.07, z);
-  if (i < 680) {
+  }
+  if (i < 1150) {
     const a = i * 2;
     routeI.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
   }
 }
 const pg = new THREE.BufferGeometry();
 pg.setAttribute("position", new THREE.Float32BufferAttribute(routeV, 3));
+pg.setAttribute("color", new THREE.Float32BufferAttribute(routeC, 3));
 pg.setIndex(routeI);
 const coordinates = [];
-for (let i = 0; i <= 680; i++) coordinates.push(0, i / 9, 1, i / 9);
+for (let i = 0; i <= 1150; i++) coordinates.push(0, i / 9, 1, i / 9);
 pg.setAttribute("uv", new THREE.Float32BufferAttribute(coordinates, 2));
 pg.computeVertexNormals();
 mesh(
   pg,
-  mat(0xffffff, { map: texture(true), side: THREE.DoubleSide }),
+  mat(0xffffff, {
+    map: texture(true),
+    side: THREE.DoubleSide,
+    vertexColors: true,
+  }),
   0,
   0,
   0,
@@ -190,7 +226,7 @@ for (let i = 0; i < 1150; i++) {
   const z = 177 - rand() * 350,
     x = (rand() - 0.5) * 186;
   let d = Math.abs(x - pathX(z));
-  if (d < 5 || (z < -139 && d < 14)) continue;
+  if (d < 5 || (Math.abs(z + 145) < 7 && d < 14)) continue;
   let y = height(x, z),
     s = 0.55 + rand() * 1.65;
   trunks.push([x, y + s * 1.25, z, 0.22 * s, 2.5 * s, 0.22 * s, 0]);
@@ -225,10 +261,42 @@ for (let i = 0; i < 600; i++) {
     ]);
   grasses.push([x, y + 0.28, z, 0.24, 0.6, 0.24, rand() * 6.28]);
 }
+for (let i = 0; i < 520; i++) {
+  const z = -172 - rand() * 250,
+    x = pathX(z) + (rand() - 0.5) * 120,
+    d = Math.abs(x - pathX(z)),
+    s = 0.5 + rand() * 1.2,
+    zone = zoneAt(z);
+  if (d < 6 || zone === "lava" || zone === "bridge") continue;
+  if (zone === "star" && (d < 14 || i % 3)) continue;
+  trunks.push([x, height(x, z) + s * 1.25, z, 0.22 * s, 2.5 * s, 0.22 * s, 0]);
+}
+const stone = {
+  snow: "#dfeaf0",
+  lava: "#3a2f31",
+  bridge: "#8b93a3",
+  star: "#5a6094",
+};
+for (let i = 0; i < 420; i++) {
+  const z = -165 - rand() * 250,
+    x = pathX(z) + (rand() < 0.5 ? -1 : 1) * (2.95 + rand() * 25),
+    s = 0.15 + rand() * 1.1;
+  rocks.push([
+    x,
+    height(x, z) + s * 0.25,
+    z,
+    s * 1.5,
+    s,
+    s * 1.2,
+    rand() * 6.28,
+    stone[zoneAt(z)] ?? "#819087",
+  ]);
+}
 const images = [fir(0), fir(1), fir(2)];
+let mountains = null;
 if (!renderer.isSoftware) {
   woodland(scene, trunks, images);
-  ridges(scene);
+  mountains = ridges(scene);
   instances(
     new THREE.CylinderGeometry(0.57, 0.88, 1, 7),
     mat(0x634833),
@@ -272,46 +340,8 @@ function sign(z, label) {
     z + 0.071,
   );
 }
-const stages = [
-  {
-    z: 160,
-    name: "登山口",
-    next: "前往迷霧森林",
-    desc: "沿著山徑與黃色路標前進。",
-  },
-  {
-    z: 104,
-    name: "迷霧森林",
-    next: "穿越瀑布峽谷",
-    desc: "注意視野，跟隨山徑。",
-  },
-  {
-    z: 47,
-    name: "瀑布峽谷",
-    next: "挑戰絕壁山徑",
-    desc: "穿越木橋，向前探索。",
-  },
-  {
-    z: -12,
-    name: "絕壁山徑",
-    next: "前往高山營地",
-    desc: "坡度提高，記得補充體力。",
-  },
-  {
-    z: -80,
-    name: "高山營地",
-    next: "登上雲海之巔",
-    desc: "按 E 使用營地補給。",
-  },
-  {
-    z: -145,
-    name: "雲海之巔",
-    next: "抵達山頂！",
-    desc: "與三角點互動完成登頂。",
-  },
-];
 stages.forEach((s) => sign(s.z, s.name));
-for (let z = 150; z > -145; z -= 16) {
+for (let z = 150; z > SUMMIT; z -= 16) {
   let x = pathX(z) + 2.65,
     y = height(x, z);
   cube(0.13, 1.1, 0.13, darkWood, x, y + 0.55, z);
@@ -336,6 +366,7 @@ function cabin(z, x) {
 }
 cabin(164, pathX(164) - 7);
 cabin(-83, pathX(-83) - 7);
+cabin(-149, pathX(-149) - 7);
 const campZ = -80,
   campX = pathX(campZ) + 5,
   campY = height(campX, campZ);
@@ -395,7 +426,7 @@ const pool = mesh(
   false,
 );
 pool.scale.z = 0.65;
-const summitZ = -145,
+const summitZ = SUMMIT,
   summitX = pathX(summitZ),
   summitY = height(summitX, summitZ);
 mesh(
@@ -414,10 +445,20 @@ mesh(
 );
 cube(0.1, 4, 0.1, darkWood, summitX + 2, summitY + 2, summitZ);
 cube(1.65, 1, 0.08, mat(0xe0ac55), summitX + 2.8, summitY + 3.4, summitZ);
-let player = hiker();
+let look = { color: 0, hero: 0 };
+try {
+  const kept = JSON.parse(localStorage.getItem("peakoria-look"));
+  if (heroes[kept?.hero]) look.hero = kept.hero;
+  if (Number.isInteger(kept?.color) && kept.color >= 0 && kept.color < 5)
+    look.color = kept.color;
+} catch {}
+let player = hiker(look.color, look.hero);
 scene.add(player);
-function setPlayer(k) {
-  const next = hiker(k);
+function setPlayer() {
+  try {
+    localStorage.setItem("peakoria-look", JSON.stringify(look));
+  } catch {}
+  const next = hiker(look.color, look.hero);
   next.position.copy(player.position);
   next.rotation.copy(player.rotation);
   scene.remove(player);
@@ -440,7 +481,7 @@ const shadow = mesh(
 );
 shadow.rotation.x = -Math.PI / 2;
 const pickups = [];
-for (let z of [132, 81, 17, -49, -116]) {
+for (let z of [132, 81, 17, -49, -116, -180, -262, -330]) {
   let x = pathX(z) - 1.6,
     y = height(x, z);
   const g = new THREE.Group();
@@ -458,6 +499,11 @@ for (let z of [132, 81, 17, -49, -116]) {
 }
 const sound = new MountainSound($("soundBtn"));
 const trail = createTrail(scene, pathX, height, cube, mat);
+const environs = createEnvirons(scene, pathX, height, cube, mat);
+const slide = { x: 0, z: 0 };
+let burnt = 0,
+  scorched = false,
+  pace = 1;
 let action = null;
 let state = {
   x: pathX(160),
@@ -511,7 +557,7 @@ let playing = false,
   drag = null,
   toastT = 0,
   saveT = 0,
-  weatherEvent = "",
+  weatherEvent = "clear",
   lastEvent = 0,
   modal = "start",
   viewInit = false;
@@ -535,7 +581,10 @@ let begun = false,
   gait = 0;
 const surfaceY = (x, z) =>
   height(x, z) +
-  (z >= 39 && z <= 54 && Math.abs(x - pathX(z)) < 2.32 ? 0.32 : 0.08);
+  (((z >= 39 && z <= 54) || (z >= -349 && z <= -301)) &&
+  Math.abs(x - pathX(z)) < 2.4
+    ? 0.32
+    : 0.08);
 const team = createTeam({
   scene,
   camera,
@@ -544,7 +593,6 @@ const team = createTeam({
   tell,
   exitParty: () => {
     begun = false;
-    setPlayer(0);
     stopAuto();
     sound.frame(0, { playing: false, stage: 0 });
     show("start");
@@ -557,6 +605,9 @@ const team = createTeam({
     win: state.win,
     score: score(state.interactions),
     title: book.titleIndex(),
+    hero: look.hero,
+    stance: photoMode.stance || undefined,
+    time: state.win ? state.time : undefined,
     gait: playing ? gait : 0,
     action: action && { type: action.type, progress: action.progress },
     cargo: state.task === 3,
@@ -573,8 +624,23 @@ const team = createTeam({
       resume();
     }
   },
-  hasSave: () => saved && !saved.win,
+  hasSave: () => saved && (!saved.win || saved.best > SUMMIT + 10),
   openBook: () => show("book"),
+  openHero: () => show("hero"),
+  look,
+  onSummit(p) {
+    if (!Number.isFinite(p.time)) return;
+    book.log({
+      name: p.name,
+      hero: p.hero,
+      time: p.time,
+      score: p.score,
+      at: Date.now(),
+      own: false,
+      party: true,
+    });
+    if (modal === "book") renderBook($("book"), book, back);
+  },
 });
 const forest = createForest({
   scene,
@@ -589,6 +655,7 @@ const forest = createForest({
   canAct: () => playing && !action,
   stop: () => {
     stopAuto();
+    photoMode.close();
     keys.clear();
     joy = { x: 0, y: 0 };
     $("stick").style.transform = "";
@@ -598,6 +665,24 @@ const forest = createForest({
     if (event.kind === "feed") name ? book.fed(name) : book.shared();
     book.scored(score(state.interactions));
   },
+  onReward(type, name) {
+    if (type === "duel") book.duel();
+    if (type === "guess") book.guess();
+    if (name) book.fed(name);
+  },
+  jump: () => jump,
+  sound,
+  earn: (kind, target) => earn(state, kind, target),
+});
+const photoMode = createPhotoMode({
+  canOpen: () => playing && !action,
+  closeOthers: () => {
+    forest.close();
+    stopAuto();
+    keys.clear();
+  },
+  shoot: photo,
+  beep: () => sound.cue("splat"),
 });
 const back = () => (begun ? resume() : show("start"));
 function scoreDetails() {
@@ -605,6 +690,7 @@ function scoreDetails() {
   const rows = rules
     .map(({ label, points }, i) => {
       const count = state.interactions[i];
+      if (!count) return "";
       return `<div><span>${label}</span><span>${count} × ${points}</span><b>${count * points} 分</b></div>`;
     })
     .join("");
@@ -619,6 +705,7 @@ function updateScoreDetails() {
 }
 function show(kind) {
   forest.close();
+  photoMode.close();
   $("overlay").classList.toggle("welcome", kind === "start");
   modal = kind;
   playing = false;
@@ -626,10 +713,16 @@ function show(kind) {
   joy = { x: 0, y: 0 };
   $("stick").style.transform = "";
   $("overlay").classList.remove("hidden");
+  document.querySelector(".modal").scrollTop = 0;
   const c = $("modalContent");
   if (kind === "start") team.startMenu(c);
   else if (kind === "team") {
     c.replaceChildren();
+  } else if (kind === "hero") {
+    c.innerHTML =
+      '<h2>選擇角色</h2><p>外型不影響能力。組隊時山友會看到你的角色。</p><div id="heroes"></div><button class="primary" id="closeModal">就決定是你了</button>';
+    heroPicker($("heroes"), look, setPlayer);
+    $("closeModal").onclick = back;
   } else if (kind === "book") {
     c.innerHTML = '<section id="book"></section>';
     renderBook($("book"), book, back);
@@ -656,21 +749,27 @@ function show(kind) {
       state.meals +
       " 個</strong></div><div>巡山任務<br><strong>" +
       completed(state) +
-      " / 3</strong></div><div>✦ 山徑徽章<br><strong>" +
+      " / " +
+      QUESTS +
+      "</strong></div><div>✦ 山徑徽章<br><strong>" +
       state.coins +
-      " / 5</strong></div><div>⚡ 體力<br><strong>" +
+      " / " +
+      BADGES +
+      "</strong></div><div>⚡ 體力<br><strong>" +
       Math.round(state.st) +
       "%</strong></div><div>△ 目前地點<br><strong>" +
       stages[state.stage].name +
-      '</strong></div></div><button class="primary" id="closeModal">繼續登山</button><button class="secondary" id="openBook">登山手冊</button>';
+      '</strong></div></div><button class="primary" id="closeModal">繼續登山</button><button class="secondary" id="openHero">更換角色</button><button class="secondary" id="openBook">登山手冊</button>';
     $("closeModal").onclick = resume;
+    $("openHero").onclick = () => show("hero");
     $("openBook").onclick = () => show("book");
   } else if (kind === "win") {
     c.innerHTML =
       "<h2>登頂成功！</h2><p>巡山任務 " +
       completed(state) +
-      " / 3" +
-      (state.task === 4 ? " · 解鎖山林守護者" : "") +
+      " / " +
+      QUESTS +
+      (state.task === stops.length ? " · 解鎖山林守護者" : "") +
       "<br>一路收集 " +
       state.coins +
       " 枚山徑徽章，花費 " +
@@ -705,6 +804,20 @@ function show(kind) {
       if (confirm("確定重新開始？目前旅程將被取代。")) start(false);
     };
   }
+}
+let lastZone = "forest";
+function setWeather(id) {
+  weatherEvent = id;
+  lastEvent = state.elapsed;
+  const { icon, label, speed, tip } = weathers[id];
+  tell(
+    icon +
+      " " +
+      label +
+      "：" +
+      tip +
+      (speed === 1 ? "" : "（速度 " + Math.round(speed * 100) + "%）"),
+  );
 }
 let climb = { fresh: [], record: false, time: 0 };
 function resume() {
@@ -753,7 +866,12 @@ function start(use) {
   jump = jumpVel = 0;
   viewInit = false;
   player.rotation.y = 0;
-  weatherEvent = "";
+  // A 2.x journey that ended at the old summit continues up the new stages.
+  if (state.win && state.best > SUMMIT + 10) state.win = false;
+  slide.x = slide.z = 0;
+  scorched = use && state.best < -236;
+  weatherEvent = entryWeather(state.z);
+  lastZone = zoneAt(state.z);
   lastEvent = state.elapsed;
   stopAuto();
   resume();
@@ -770,6 +888,7 @@ function finishAction() {
 function useSupply(type) {
   if (forest.busy()) return;
   forest.close();
+  photoMode.close();
   if (!playing || action) return;
   const { item, name } = SUPPLIES[type];
   if (!state[item]) return tell(name + "已用完，前往高山營地補給");
@@ -814,6 +933,10 @@ function taskMessage(msg) {
   hud();
   save();
 }
+const campNear = () =>
+  CAMPS.findIndex(
+    (z) => Math.abs(state.z - z) < 9 && Math.abs(state.x - pathX(z)) < 12,
+  );
 function doJump() {
   if (playing && !action && jump <= 0.001 && state.st > 4) {
     jumpVel = 5.5;
@@ -827,9 +950,11 @@ function interact() {
     taskMessage(tryTask(state, true, 0, true));
     return;
   }
-  if (Math.abs(state.z - campZ) < 9 && Math.abs(state.x - pathX(campZ)) < 12) {
-    if (!state.camp) {
-      state.camp = true;
+  const camp = campNear();
+  if (camp >= 0) {
+    const key = camp ? "camp2" : "camp";
+    if (!state[key]) {
+      state[key] = true;
       state.bottles += 2;
       state.meals += 2;
     }
@@ -844,15 +969,25 @@ function interact() {
     if (!state.win) {
       sound.cue("summit");
       state.win = true;
-      state.stage = 5;
+      state.stage = stages.length - 1;
+      state.time = state.elapsed;
       climb = {
         ...book.summit({
           elapsed: state.elapsed,
-          weather: weatherEvent,
           party: team.party.peers.size > 0,
+          points: score(state.interactions),
         }),
         time: state.elapsed,
       };
+      book.log({
+        name: team.nickname(),
+        hero: look.hero,
+        time: state.elapsed,
+        score: score(state.interactions),
+        at: Date.now(),
+        own: true,
+        party: team.party.peers.size > 0,
+      });
       save();
       show("win");
     } else tell("已解鎖雲海旅人成就！");
@@ -882,9 +1017,10 @@ $("autoBtn").onclick = () => {
     tell("沿山徑自動前進，可隨時手動接管");
   }
 };
-$("photoBtn").onclick = photo;
 function photo() {
   if (!playing) return;
+  if (photoMode.stance) book.posed(photoMode.stance);
+  camera.clearViewOffset();
   renderer.render(scene, camera);
   const a = document.createElement("a");
   a.download = "Peakoria-" + Date.now() + ".png";
@@ -906,7 +1042,7 @@ document.addEventListener("keydown", (e) => {
   if (playing && forest.handleKey(e)) return;
   if (["INPUT", "SELECT"].includes(e.target.tagName) && e.code !== "Escape")
     return;
-  if (e.code === "Escape" && (modal === "team" || modal === "book")) {
+  if (e.code === "Escape" && ["team", "book", "hero"].includes(modal)) {
     back();
     return;
   }
@@ -919,7 +1055,8 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
   if (e.repeat) return;
   if (e.code === "Escape") {
-    if (playing) {
+    if (playing && photoMode.open) photoMode.close();
+    else if (playing) {
       save();
       show("pause");
     } else if (modal !== "start") resume();
@@ -960,7 +1097,8 @@ cv.addEventListener("pointerdown", (e) => {
 });
 cv.addEventListener("pointermove", (e) => {
   if (!drag || drag.id !== e.pointerId) return;
-  yaw -= (e.clientX - drag.x) * 0.008;
+  if (photoMode.open) photoMode.drag(e.clientX - drag.x);
+  else yaw -= (e.clientX - drag.x) * 0.008;
   pitch = clamp(pitch + (e.clientY - drag.y) * 0.005, -0.1, 0.8);
   drag.x = e.clientX;
   drag.y = e.clientY;
@@ -1016,15 +1154,15 @@ function drawMap() {
     c.stroke();
   }
   const px = (x) => 80 + x * 1.55,
-    py = (z) => 12 + ((z + 150) / 320) * 145;
+    py = (z) => 12 + ((z - SUMMIT + 5) / (170 - SUMMIT)) * 145;
   c.strokeStyle = "#e6c48a";
   c.lineWidth = 2.5;
   c.setLineDash([4, 3]);
   c.beginPath();
-  for (let z = -145; z <= 160; z += 2) {
+  for (let z = SUMMIT; z <= 160; z += 3) {
     const x = px(pathX(z)),
       y = py(z);
-    if (z === -145) c.moveTo(x, y);
+    if (z === SUMMIT) c.moveTo(x, y);
     else c.lineTo(x, y);
   }
   c.stroke();
@@ -1071,11 +1209,13 @@ function hud() {
   $("altitude").innerHTML =
     Math.round(320 + height(state.x, state.z) * 18) + "<span> m</span>";
   $("distance").innerHTML =
-    Math.max(0, Math.round(state.z + 145)) + "<span> m</span>";
+    Math.max(0, Math.round(state.z - SUMMIT)) + "<span> m</span>";
+  $("paceText").textContent = Math.round(pace * 100) + "%";
+  $("paceText").className = pace < 1 ? "slow" : pace > 1 ? "fast" : "";
   $("bottles").textContent = state.bottles;
   $("meals").textContent = state.meals;
   const goal = stops[state.task];
-  $("questCount").textContent = completed(state) + " / 3";
+  $("questCount").textContent = completed(state) + " / " + QUESTS;
   $("questName").textContent = goal ? goal.name : "✓ 山林守護者";
   $("questDetail").textContent = goal
     ? trail.near(state)
@@ -1086,12 +1226,12 @@ function hud() {
     : "巡山任務全數完成";
 
   $("stageNum").textContent =
-    String(state.stage + 1).padStart(2, "0") + " / 06";
+    String(state.stage + 1).padStart(2, "0") + " / " + stages.length;
   $("objective").textContent = stages[state.stage].next;
   $("description").textContent = stages[state.stage].desc;
   $("mapstage").textContent = stages[state.stage].name;
   $("progressBar").style.width =
-    clamp(((160 - state.best) / 305) * 100, 0, 100) + "%";
+    clamp(((160 - state.best) / (160 - SUMMIT)) * 100, 0, 100) + "%";
   drawMap();
 }
 const rainN = 450,
@@ -1109,6 +1249,17 @@ const rain = new THREE.LineSegments(
 scene.add(rain);
 rain.visible = false;
 rain.frustumCulled = false;
+// fall speed, sideways drift, streak length, colour, opacity
+const falling = {
+  rain: [11, 0, 0.7, 0xbad6eb, 0.48],
+  snow: [1.6, 0.8, 0.09, 0xffffff, 0.95],
+  storm: [4.5, 11, 0.12, 0xffffff, 0.95],
+  ash: [0.9, 0.5, 0.08, 0xffa25c, 0.75],
+  wind: [0.4, 17, 0.02, 0xffffff, 0.4],
+  tail: [0.3, 5, 0.02, 0xd8f5cf, 0.35],
+};
+let light = 1;
+const tone = new THREE.Color();
 let prev = performance.now(),
   t = 0,
   hudTimer = 0;
@@ -1147,7 +1298,7 @@ function loop(now) {
     }
     if (auto && !action) {
       let targetX = pathX(state.z - 1.7);
-      dx = clamp((targetX - state.x) * 0.7, -1, 1);
+      dx = clamp((targetX - state.x) * 0.9, -1.4, 1.4);
       dy = -1;
       yaw = 0;
       if (state.z <= summitZ + 1) {
@@ -1156,7 +1307,12 @@ function loop(now) {
       }
     }
     let mag = action ? 0 : Math.hypot(dx, dy);
+    const zone = zoneAt(state.z),
+      air = weathers[weatherEvent],
+      want = { x: 0, z: 0 };
+    pace = air.speed * terrainSpeed(state.z, state.x - pathX(state.z));
     if (mag > 0.12) {
+      if (photoMode.open) photoMode.close();
       moving = true;
       run =
         (keys.has("ShiftLeft") || keys.has("ShiftRight") || runToggle) &&
@@ -1164,16 +1320,13 @@ function loop(now) {
         state.water > 4;
       let speed = run ? 8.5 : 4.5;
       if (state.st < 5 || state.water < 5) speed = 2;
+      speed *= pace;
       dx /= Math.max(1, mag);
       dy /= Math.max(1, mag);
       let vx = dx * Math.cos(yaw) + dy * Math.sin(yaw),
         vz = -dx * Math.sin(yaw) + dy * Math.cos(yaw);
-      state.z = clamp(state.z + vz * speed * dt, -152, 174);
-      state.x = clamp(
-        state.x + vx * speed * dt,
-        pathX(state.z) - 23,
-        pathX(state.z) + 23,
-      );
+      want.x = vx * speed;
+      want.z = vz * speed;
       let goal = Math.atan2(-vx, -vz);
       let diff = Math.atan2(
         Math.sin(goal - player.rotation.y),
@@ -1181,34 +1334,55 @@ function loop(now) {
       );
       player.rotation.y += diff * Math.min(1, dt * 13);
       state.st = clamp(state.st - (run ? 5.1 : 0.6) * dt, 0, 100);
-      state.water = clamp(state.water - (run ? 0.65 : 0.23) * dt, 0, 100);
+      state.water = clamp(
+        state.water - (run ? 0.65 : 0.23) * air.water * dt,
+        0,
+        100,
+      );
     } else if (!action) state.st = clamp(state.st + 7 * dt, 0, 100);
+    glide(slide, want, state.z, dt);
+    const push =
+      zone === "bridge" && !action && !photoMode.open ? gust(state.elapsed) : 0;
+    state.z = clamp(state.z + slide.z * dt, SUMMIT - 7, 174);
+    state.x = clamp(
+      state.x + (slide.x + push * 0.55) * dt,
+      pathX(state.z) - 23,
+      pathX(state.z) + 23,
+    );
+    if (state.elapsed > burnt && jump < 0.9) {
+      const vent = environs.burning(state, state.elapsed);
+      if (vent) {
+        burnt = state.elapsed + 1.6;
+        scorched = true;
+        state.st = Math.max(5, state.st - 14);
+        slide.x = (state.x >= vent.x ? 1 : -1) * 4;
+        state.x += (state.x >= vent.x ? 1 : -1) * 1.2;
+        jumpVel = 4;
+        sound.cue("splat");
+        tell("燙！火口噴發，體力 -14");
+      }
+    }
+    if (!scorched && state.z < -301 && state.z > -320) {
+      scorched = true;
+      book.flag("lava");
+    }
     if (state.filling) taskMessage(tryTask(state, trail.near(state), dt));
     state.best = Math.min(state.best, state.z);
     let next = stages.findLastIndex((s) => state.best <= s.z + 2);
     if (next > state.stage) {
       state.stage = next;
       tell("抵達 " + stages[next].name);
-      if (next === 1) {
-        weatherEvent = "fog";
-        lastEvent = state.elapsed;
-      } else if (next === 2) {
-        weatherEvent = "rain";
-        lastEvent = state.elapsed;
-      } else if (next === 4) {
-        weatherEvent = "";
-        tell("高山營地：按 E 休息補給");
-      }
+      if (next === 1) setWeather("fog");
+      else if (next === 2) setWeather("rain");
+      else if (next === 4) setWeather("clear");
     }
-    if (weatherEvent && state.elapsed - lastEvent > 23) weatherEvent = "";
-    if (state.stage > 0 && !weatherEvent && state.elapsed - lastEvent > 45) {
-      weatherEvent = rand() < 0.55 ? "fog" : "rain";
-      lastEvent = state.elapsed;
-      tell(
-        weatherEvent === "fog"
-          ? "山區起霧，注意路標"
-          : "山區陣雨，繼續留意山徑",
-      );
+    if (zone !== lastZone) {
+      lastZone = zone;
+      if (zone !== "forest") setWeather(entryWeather(state.z));
+    } else if (state.stage > 0 && state.elapsed - lastEvent > 22) {
+      const pick = nextWeather(state.z, weatherEvent, rand());
+      if (pick !== weatherEvent) setWeather(pick);
+      else lastEvent = state.elapsed;
     }
     for (const p of pickups) {
       if (!p.got && Math.hypot(p.x - state.x, p.z - state.z) < 1.7) {
@@ -1218,8 +1392,8 @@ function loop(now) {
         state.coins++;
         state.collected ??= [];
         state.collected.push(p.z);
-        tell("取得山徑徽章 " + state.coins + "/5");
-        if (state.coins >= 5) book.flag("badges");
+        tell("取得山徑徽章 " + state.coins + "/" + BADGES);
+        if (state.coins >= BADGES) book.flag("badges");
       }
     }
     jumpVel -= 13 * dt;
@@ -1243,6 +1417,26 @@ function loop(now) {
     action,
     state.task === 3,
   );
+  if (photoMode.stance && !action && !moving)
+    player.userData.strike(photoMode.stance, t);
+  const portrait = photoMode.frame(dt);
+  environs.update(state.z, y, state.x, state.elapsed, t, dt);
+  if (mountains) {
+    // Keep the ridge ring on the ground plane, far from both trail ends.
+    mountains.position.z = clamp(state.z, -278, 53) + 30;
+    mountains.position.y = Math.max(0, height(state.x, state.z) - 50);
+  }
+  // Lift the hiker above the pose panel. The exported photo is centred.
+  if (portrait)
+    camera.setViewOffset(
+      innerWidth,
+      innerHeight,
+      0,
+      innerHeight * 0.19 * portrait,
+      innerWidth,
+      innerHeight,
+    );
+  else if (camera.view) camera.clearViewOffset();
   trail.update(state, t);
   for (const p of pickups) {
     p.g.rotation.y = t * 1.9;
@@ -1252,15 +1446,16 @@ function loop(now) {
     ? THREE.MathUtils.smoothstep(action.progress, 0, 0.32) *
       (1 - THREE.MathUtils.smoothstep(action.progress, 0.72, 1))
     : 0;
-  const angle = yaw + (action?.angle ?? 0) * focus;
+  const angle =
+    photoMode.angle(yaw, player.rotation.y) + (action?.angle ?? 0) * focus;
   const camDist = lerp(
-      innerWidth < 750 ? 5.7 : 6.1,
+      lerp(innerWidth < 750 ? 5.7 : 6.1, 4.9, portrait),
       innerWidth < 750 ? 2.42 : 2.05,
       focus,
     ),
     offset = new THREE.Vector3(
       Math.sin(angle) * camDist,
-      lerp(1.8 + pitch * camDist, 1.64, focus),
+      lerp(lerp(1.8, 0.9, portrait) + pitch * camDist, 1.64, focus),
       Math.cos(angle) * camDist,
     );
   let target = player.position.clone().add(offset);
@@ -1270,47 +1465,68 @@ function loop(now) {
     viewInit = true;
   } else camera.position.lerp(target, 1 - Math.pow(0.0003, dt));
   camera.lookAt(
-    player.position.x - Math.sin(angle) * 3.5 * (1 - focus),
-    player.position.y + lerp(2.05, 1.48, focus),
-    player.position.z - Math.cos(angle) * 3.5 * (1 - focus),
+    player.position.x - Math.sin(angle) * 3.5 * (1 - focus) * (1 - portrait),
+    player.position.y + lerp(lerp(2.05, 1.05, portrait), 1.48, focus),
+    player.position.z - Math.cos(angle) * 3.5 * (1 - focus) * (1 - portrait),
   );
   sun.position.set(state.x - 25, y + 45, state.z + 26);
   sun.target.position.set(state.x, y, state.z);
   let fogTarget =
-    weatherEvent === "fog" ? 0.019 : weatherEvent === "rain" ? 0.009 : 0.0048;
+    { fog: 0.019, rain: 0.009, snow: 0.011, storm: 0.026, ash: 0.012 }[
+      weatherEvent
+    ] ?? 0.0048;
   scene.fog.density = lerp(scene.fog.density, fogTarget, 0.02);
-  rain.visible = weatherEvent === "rain";
-  if (rain.visible) {
+  const fall = falling[weatherEvent];
+  rain.visible = !!fall;
+  if (fall) {
+    const [speed, drift, length, color, opacity] = fall;
+    rain.material.color.set(color);
+    rain.material.opacity = opacity;
     for (let i = 0; i < rainN; i++) {
       const j = i * 6,
-        rx = state.x + Math.sin(i * 23.41) * 20,
+        rx =
+          state.x +
+          ((((Math.sin(i * 23.41) * 20 + t * drift) % 40) + 60) % 40) -
+          20,
         rz = state.z + Math.cos(i * 51.3) * 20,
-        ry = y + ((((i * 0.139 - t * 11) % 18) + 18) % 18);
-      rainArr.set([rx, ry, rz, rx - 0.13, ry - 0.7, rz], j);
+        ry = y + ((((i * 0.139 - t * speed) % 18) + 18) % 18);
+      rainArr.set([rx, ry, rz, rx - 0.13 - drift * 0.05, ry - length, rz], j);
     }
     rainGeom.attributes.position.needsUpdate = true;
   }
   let evening = clamp(state.elapsed / 350, 0, 0.7);
-  hemi.intensity = 2 - evening * 0.6;
-  sun.intensity = weatherEvent === "rain" ? 1.25 : 2.6 - evening;
-  scene.background.set(
-    weatherEvent === "rain"
-      ? 0x90a8b0
-      : weatherEvent === "fog"
-        ? 0xb9d6cf
-        : 0xa8d8e0,
+  const scenery = zones[zoneAt(state.z)],
+    ease = Math.min(1, dt * 1.6);
+  light = lerp(light, scenery.light, ease);
+  hemi.intensity = (2 - evening * 0.6) * light;
+  sun.intensity =
+    (["rain", "storm"].includes(weatherEvent)
+      ? 1.25
+      : weatherEvent === "hot"
+        ? 3.4
+        : 2.6 - evening) * light;
+  tone.set(
+    { rain: 0x90a8b0, fog: 0xb9d6cf, hot: 0xb5dcea }[weatherEvent] ??
+      scenery.sky,
   );
+  if (scenery === zones.star) tone.set(scenery.sky);
+  scene.background.lerp(tone, ease);
+  scene.fog.color.lerp(
+    scenery === zones.forest ? tone.set(0xb9d8d4) : tone,
+    ease,
+  );
+  const { icon, label } = weathers[weatherEvent];
   $("weather").textContent =
-    weatherEvent === "fog"
-      ? "迷霧"
-      : weatherEvent === "rain"
-        ? "陣雨"
-        : evening > 0.5
-          ? "黃昏"
-          : "晴朗";
+    icon +
+    " " +
+    (weatherEvent === "clear" && scenery === zones.star
+      ? "星夜"
+      : weatherEvent === "clear" && evening > 0.5
+        ? "黃昏"
+        : label);
   fire.scale.y = 1 + Math.sin(t * 17) * 0.15;
   let hint =
-    Math.abs(state.z - campZ) < 9 && Math.abs(state.x - pathX(campZ)) < 12
+    campNear() >= 0
       ? "E · 營地休息"
       : Math.hypot(state.x - summitX, state.z - summitZ) < 7
         ? "E · 登頂紀念"
@@ -1318,10 +1534,18 @@ function loop(now) {
   const near = trail.near(state);
   if (near)
     hint = state.filling
-      ? "正在取水 " + Math.min(100, Math.floor(state.fill * 50)) + "%"
+      ? stops[state.task].working +
+        " " +
+        Math.min(100, Math.floor(state.fill * 50)) +
+        "%"
       : "E · " + stops[state.task].verb;
   if (action) hint = "";
-  $("timing").hidden = !(playing && near && state.task === 0 && !action);
+  $("timing").hidden = !(
+    playing &&
+    near &&
+    stops[state.task].timing &&
+    !action
+  );
   if (!$("timing").hidden)
     $("needle").style.left = align(state.elapsed) * 100 + "%";
   $("interactHint").textContent = hint;
@@ -1337,7 +1561,7 @@ function loop(now) {
   }
   camera.updateMatrixWorld();
   team.frame(dt);
-  forest.frame(now);
+  forest.frame(now, dt);
   showMedal(now);
   sound.frame(dt, {
     playing,
@@ -1353,6 +1577,7 @@ window.addEventListener("resize", () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
+scene.background = new THREE.Color(0xa8d8e0);
 show("start");
 if (team.invited()) team.showParty();
 hud();

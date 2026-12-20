@@ -100,15 +100,25 @@ export function createCanvasRenderer(read) {
       player,
       team,
       pickups,
+      zoneAt,
+      zones,
     } = read();
+    const zone = zoneAt(state.z),
+      dark = zone === "star";
     camera.updateMatrixWorld();
     scene.updateMatrixWorld(true);
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     f = h / 2 / Math.tan((camera.fov * Math.PI) / 360);
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     const sky = g.createLinearGradient(0, 0, 0, h * 0.65);
-    sky.addColorStop(0, "#6eaccc");
-    sky.addColorStop(0.65, "#fff3c9");
+    const tones = {
+      snow: ["#9cc7e0", "#f4fbff"],
+      lava: ["#5c3a3a", "#f0a263"],
+      bridge: ["#86a9d8", "#eef3ff"],
+      star: ["#0d1236", "#4a4a8c"],
+    }[zone] ?? ["#6eaccc", "#fff3c9"];
+    sky.addColorStop(0, tones[0]);
+    sky.addColorStop(0.65, tones[1]);
     sky.addColorStop(1, "#a1b69a");
     g.fillStyle = sky;
     g.fillRect(0, 0, w, h);
@@ -133,7 +143,9 @@ export function createCanvasRenderer(read) {
       }
       face(
         [...coords, [w, h], [0, h]],
-        ["#9ab1b6", "#80999b", "#607e77", "#486550"][k],
+        (dark
+          ? ["#2c3163", "#262a56", "#1f2349", "#191c3c"]
+          : ["#9ab1b6", "#80999b", "#607e77", "#486550"])[k],
       );
     }
     const { x: cx, z: cz } = state,
@@ -157,16 +169,19 @@ export function createCanvasRenderer(read) {
             3 * Math.cos(z * 0.33) +
             1.5 * Math.sin(x * 19 + z * 39),
         );
+        const ground = zones[zoneAt(z)].hsl;
         patches.push([
           p[2],
           () =>
             face(
               corners,
-              "hsl(" +
-                (82 + Math.floor(6 * Math.sin(z))) +
-                " 31% " +
-                light +
-                "%)",
+              ground
+                ? `hsl(${ground[0]} ${ground[1]}% ${ground[2] + (light - 34) * 0.6}%)`
+                : "hsl(" +
+                    (82 + Math.floor(6 * Math.sin(z))) +
+                    " 31% " +
+                    light +
+                    "%)",
             ),
         ]);
       }
@@ -181,7 +196,7 @@ export function createCanvasRenderer(read) {
     };
     flush(patches);
     for (
-      let z = Math.max(-160, Math.floor(cz) - 64);
+      let z = Math.max(-392, Math.floor(cz) - 64);
       z <= Math.min(179, cz + 64);
       z++
     ) {
@@ -195,11 +210,14 @@ export function createCanvasRenderer(read) {
         strip(nx - 2.3, z + 1),
       ];
       if (pts.some((p) => !p)) continue;
-      const bridge = z >= 39 && z <= 54;
+      const bridge = (z >= 39 && z <= 54) || (z >= -349 && z <= -301);
+      const tone =
+        { snow: "#cfe0ea", lava: "#5b4743", star: "#7a78b4" }[zoneAt(z)] ??
+        "#b69c74";
       path.push([
         pts[0][2],
         () => {
-          face(pts, bridge ? (z % 2 ? "#976d4b" : "#745337") : "#b69c74");
+          face(pts, bridge ? (z % 2 ? "#976d4b" : "#745337") : tone);
           for (let i = 0; i < 18; i++) {
             const p = strip(
               x + Math.sin(i * 193 + z * 13) * 2.2,
@@ -348,14 +366,22 @@ export function createCanvasRenderer(read) {
       ]);
     }
     flush(items);
-    if (weatherEvent === "rain") {
-      g.strokeStyle = "#e5f4fb88";
+    const streak = {
+      rain: [21, 230, -3, 12],
+      snow: [12, 40, 2, 2],
+      storm: [260, 110, 5, 2],
+      ash: [8, 25, 2, 2],
+      wind: [420, 8, 16, 1],
+      tail: [160, 5, 12, 1],
+    }[weatherEvent];
+    if (streak) {
+      g.strokeStyle = weatherEvent === "ash" ? "#ffab6ccc" : "#f2faffaa";
       g.beginPath();
       for (let i = 0; i < 150; i++) {
-        let x = (i * 91.7 + t * 21) % w,
-          y = (i * 43.1 + t * 230) % h;
+        let x = (i * 91.7 + t * streak[0]) % w,
+          y = (i * 43.1 + t * streak[1]) % h;
         g.moveTo(x, y);
-        g.lineTo(x - 3, y + 12);
+        g.lineTo(x + streak[2], y + streak[3]);
       }
       g.stroke();
     } else if (weatherEvent === "fog") {

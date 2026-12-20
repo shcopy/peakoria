@@ -1,5 +1,6 @@
 import * as T from "three";
 import { oval } from "./fauna.js";
+import { moreFruit } from "./fauna-more.js";
 
 // Fictional treats. Both clients derive the fruit from the same animal ID.
 export const favorites = Object.freeze({
@@ -18,14 +19,61 @@ export const favorites = Object.freeze({
   公雞: "葡萄",
   山犬: "西瓜",
   野豬: "水蜜桃",
+  熊貓: "哈密瓜",
+  狐狸: "藍莓",
+  企鵝: "荔枝",
+  北極熊: "櫻桃",
+  無尾熊: "檸檬",
+  陸龜: "鳳梨",
+  大象: "椰子",
+  長頸鹿: "橘子",
+  貓頭鷹: "百香果",
+  獨角獸: "楊桃",
 });
+const EXTRA = new Set([
+  "哈密瓜",
+  "藍莓",
+  "荔枝",
+  "櫻桃",
+  "檸檬",
+  "鳳梨",
+  "椰子",
+  "橘子",
+  "百香果",
+  "楊桃",
+]);
+// Juice colours for splats.
+export const juice = {
+  香蕉: 0xffe06b,
+  蘋果: 0xfff0b8,
+  西瓜: 0xf2444f,
+  芒果: 0xffab2e,
+  葡萄: 0x9552c4,
+  水梨: 0xf0f3b0,
+  草莓: 0xf04058,
+  火龍果: 0xf3287a,
+  奇異果: 0x9ccc38,
+  水蜜桃: 0xffb19c,
+  野莓: 0xe12242,
+  哈密瓜: 0xffb765,
+  藍莓: 0x4f5fc0,
+  荔枝: 0xfff6f2,
+  櫻桃: 0xc9102f,
+  檸檬: 0xffec52,
+  鳳梨: 0xffd23f,
+  椰子: 0xffffff,
+  橘子: 0xff9526,
+  百香果: 0xf6b62a,
+  楊桃: 0xf6e24a,
+};
 export function makeFruit(name) {
   const g = new T.Group();
   g.name = name;
   const leaf = 0x71b63a,
     stem = 0x633c1c;
   const part = (...args) => oval(g, ...args);
-  if (name === "香蕉") {
+  if (EXTRA.has(name)) moreFruit(name, part);
+  else if (name === "香蕉") {
     for (let i = -3; i <= 3; i++) {
       const u = i / 3;
       part(

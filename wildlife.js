@@ -93,7 +93,7 @@ export function createWildlife(scene, pathX, height) {
     }
     for (const a of animals) {
       const { root, x, z, side, head, tail, id, name } = a;
-      root.visible = Math.abs(z - player.z) < 34;
+      root.visible = Math.abs(z - player.z) < 34 || !!a.rush;
       if (!root.visible) continue;
       const t = now * 0.001 + id * 2.1,
         remaining = Math.max(0, (a.until - now) / 1000);
@@ -118,9 +118,41 @@ export function createWildlife(scene, pathX, height) {
           0.51 * Math.abs(Math.sin(step * Math.PI)),
         zz,
       );
+      let heading = null;
+      if (a.rush) {
+        // Dash to the fruit, jostle around it, then trot home.
+        const r = a.rush,
+          age = now - r.start;
+        if (age > r.stay + 1500) a.rush = null;
+        else {
+          const back = age > r.stay,
+            k = back
+              ? 1 - T.MathUtils.smoothstep(age, r.stay, r.stay + 1500)
+              : T.MathUtils.smoothstep(age, 0, 1300);
+          const shove =
+            age > 1300 && !back ? 0.3 * Math.sin(now * 0.011 + id) : 0;
+          const px = r.x + shove * (r.cx - r.x),
+            pz = r.z + shove * (r.cz - r.z);
+          const gx = xx + (px - xx) * k,
+            gz = zz + (pz - zz) * k;
+          root.position.set(
+            gx,
+            height(gx, gz) +
+              0.085 +
+              (name === "東方神龍" ? 0.34 : 0) +
+              (k < 1 || shove
+                ? 0.16 * Math.abs(Math.sin(now * 0.014 + id))
+                : 0),
+            gz,
+          );
+          heading = back
+            ? Math.atan2(xx - gx, zz - gz)
+            : Math.atan2(r.cx - gx, r.cz - gz);
+        }
+      }
       a.animate?.(t, graze, step);
       root.rotation.y =
-        -side * (0.83 + 0.23 * Math.sin(t * 0.77) - step * 2.05);
+        heading ?? -side * (0.83 + 0.23 * Math.sin(t * 0.77) - step * 2.05);
       root.rotation.x =
         0.025 * Math.sin(3 * t) +
         (name === "青蛇" || name === "東方神龍" ? 0 : 0.19) * graze;

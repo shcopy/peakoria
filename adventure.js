@@ -31,6 +31,7 @@ export const stops = [
     side: 1,
     name: "修復林道路標",
     verb: "校正路標",
+    timing: true,
     goal: "看準指針進入綠區時按互動。",
   },
   {
@@ -38,6 +39,7 @@ export const stops = [
     side: -1,
     name: "山泉取水",
     verb: "開始取水",
+    working: "正在取水",
     goal: "啟動取水後，在泉邊停留 2 秒。",
   },
   {
@@ -54,8 +56,25 @@ export const stops = [
     verb: "交付補給箱",
     goal: "把補給箱交到營地的橘旗。",
   },
+  {
+    z: -214,
+    side: -1,
+    name: "點亮雪地信號燈",
+    verb: "點燃信號燈",
+    working: "正在生火",
+    goal: "啟動後在燈旁停留 2 秒，小心打滑。",
+  },
+  {
+    z: -362,
+    side: 1,
+    name: "校準星盤",
+    verb: "對準星盤",
+    timing: true,
+    goal: "看準指針進入綠區時按互動。",
+  },
 ];
-export const completed = (s) => [0, 1, 2, 2, 3][s.task];
+export const completed = (s) => [0, 1, 2, 2, 3, 4, 5][s.task];
+export const QUESTS = 5;
 export const align = (t) => 0.5 + 0.5 * Math.sin(t * 2.35);
 export const inZone = (t) => Math.abs(align(t) - 0.5) <= 0.2;
 export function tryTask(s, near, dt = 0, press = false) {
@@ -63,7 +82,7 @@ export function tryTask(s, near, dt = 0, press = false) {
     if (s.filling) {
       s.filling = false;
       s.fill = 0;
-      return "離開泉邊，取水中斷";
+      return "離開太遠，動作中斷";
     }
     return;
   }
@@ -91,5 +110,20 @@ export function tryTask(s, near, dt = 0, press = false) {
       s.meals += 2;
       s.st = 100;
       return "送達營地！體力恢復，飯糰 × 2";
+    case 4:
+      s.filling = true;
+      s.fill = (s.fill || 0) + dt;
+      if (s.fill < 2) return;
+      s.fill = 0;
+      s.filling = false;
+      s.task++;
+      s.meals += 2;
+      s.st = Math.min(100, s.st + 30);
+      return "信號燈點亮了！體力 +30，飯糰 × 2";
+    case 5:
+      if (!inZone(s.elapsed)) return "等指針進入綠色範圍，再按互動";
+      s.task++;
+      s.st = 100;
+      return "星盤校準完成！體力全滿";
   }
 }

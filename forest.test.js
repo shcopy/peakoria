@@ -55,7 +55,7 @@ test("spawn has accessible fruit and wildlife, berries regrow and animals react 
   );
   const deer = wild.animals[0],
     patch = wild.patches[0];
-  assert.equal(new Set(wild.animals.map((a) => a.name)).size, 15);
+  assert.equal(new Set(wild.animals.map((a) => a.name)).size, 25);
   assert.ok(distance(patch, player) <= 4 && distance(deer, player) < RANGE);
   patch.ready = 15000;
   deer.kind = "feed";
@@ -91,6 +91,8 @@ import {
   standings,
   pointsFor,
   validScore,
+  rules,
+  earn,
 } from "./scoring.js";
 test("four successful actions earn 50 in total and do not count twice", () => {
   const state = { interactions: counters(), st: 50 };
@@ -108,7 +110,7 @@ test("four successful actions earn 50 in total and do not count twice", () => {
     assert.equal(resolveImpact(state, flight, me).points, 0);
   }
   assert.equal(score(state.interactions), 50);
-  assert.deepEqual(state.interactions, [1, 1, 1, 1]);
+  assert.deepEqual(state.interactions.slice(0, 4), [1, 1, 1, 1]);
   assert.equal(state.st, 50);
 });
 test("only the addressed hiker recovers up to ten stamina, with no points", () => {
@@ -141,7 +143,10 @@ test("only the addressed hiker recovers up to ten stamina, with no points", () =
 test("single player save restores only valid counters and old saves start at zero", () => {
   assert.equal(score(counters()), 0);
   assert.equal(score(counters([0, 2, 0, 1])), 35);
-  assert.deepEqual(counters([-1, 1.2, null, 1e12]), [0, 0, 0, 0]);
+  assert.deepEqual(
+    counters([-1, 1.2, null, 1e12]),
+    rules.map(() => 0),
+  );
   assert.equal(validScore(35), true);
   for (const value of [null, 1, -10, NaN, 1e12, "20"])
     assert.equal(validScore(value), false);
@@ -180,19 +185,21 @@ test("the received berry reaches the mouth before the hand lowers", () => {
 });
 
 import { zodiac } from "./events.js";
-import { favorites, makeFruit } from "./fruit.js";
+import { favorites, makeFruit, juice } from "./fruit.js";
 import { Box3 } from "three";
-test("all twelve zodiac species and the three trail animals have matching fruit models", () => {
+test("all 25 species have matching fruit models", () => {
   const names = new Set(encounters.map(([name]) => name));
   assert.equal(new Set(zodiac).size, 12);
-  assert.deepEqual(names, new Set([...zodiac, "梅花鹿", "獅子", "赤腹松鼠"]));
+  assert.equal(names.size, 25);
+  assert.ok(zodiac.every((n) => names.has(n)));
   assert.deepEqual(new Set(Object.keys(favorites)), names);
   assert.equal(favorites["猴子"], "香蕉");
   assert.equal(favorites["馬"], "蘋果");
   assert.equal(favorites["東方神龍"], "火龍果");
   const fruitNames = new Set(Object.values(favorites));
-  assert.equal(fruitNames.size, 11);
+  assert.equal(fruitNames.size, 21);
   for (const fruit of fruitNames) {
+    assert.ok(juice[fruit] !== undefined, fruit);
     const g = makeFruit(fruit);
     assert.equal(g.name, fruit);
     const size = new Box3().setFromObject(g).getSize(new Vector3());

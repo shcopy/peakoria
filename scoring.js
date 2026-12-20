@@ -1,9 +1,15 @@
-// A run owns the four counters. Remote peers only advertise their total.
+// A run owns these counters. Append new rules so old saves keep their order.
+// Remote peers only advertise their total.
 export const rules = [
   { kind: "feed", target: "peer", label: "餵山友", points: 20 },
   { kind: "feed", target: "animal", label: "餵動物", points: 15 },
   { kind: "toss", target: "peer", label: "丟向山友", points: 10 },
   { kind: "toss", target: "animal", label: "丟向動物", points: 5 },
+  { kind: "smash", target: "animal", label: "水果命中動物", points: 10 },
+  { kind: "smash", target: "peer", label: "水果命中山友", points: 15 },
+  { kind: "duel", target: "win", label: "水果大戰獲勝", points: 40 },
+  { kind: "scatter", target: "cheer", label: "舉辦搶食大會", points: 10 },
+  { kind: "scatter", target: "win", label: "猜中搶食冠軍", points: 30 },
 ];
 export const BERRY_STAMINA = 10;
 const maxCount = 1000000;
@@ -27,6 +33,12 @@ const indexFor = (kind, target) =>
 export const pointsFor = (kind, target) =>
   rules[indexFor(kind, target)]?.points ?? 0;
 
+export function earn(state, kind, target) {
+  const i = indexFor(kind, target);
+  if (i < 0 || state.interactions[i] >= maxCount) return 0;
+  state.interactions[i]++;
+  return rules[i].points;
+}
 // Only resolve a locally rendered impact once. Observers never earn points.
 export function resolveImpact(state, flight, local) {
   const { event, source, target } = flight;

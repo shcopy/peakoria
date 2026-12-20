@@ -136,14 +136,14 @@ export function ridges(scene) {
   }
   geo.setAttribute("color", new T.Float32BufferAttribute(cs, 3));
   geo.computeVertexNormals();
-  scene.add(
-    new T.Mesh(
-      geo,
-      new T.MeshStandardMaterial({
-        side: T.DoubleSide,
-        vertexColors: true,
-        flatShading: true,
-      }),
-    ),
+  const ring = new T.Mesh(
+    geo,
+    new T.MeshStandardMaterial({
+      side: T.DoubleSide,
+      vertexColors: true,
+      flatShading: true,
+    }),
   );
+  scene.add(ring);
+  return ring;
 }

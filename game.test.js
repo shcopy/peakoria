@@ -50,7 +50,7 @@ test("do not render control characters or invalid coordinates", () => {
   assert.ok(validPose(pose));
   for (const patch of [
     { x: NaN },
-    { z: -155 },
+    { z: -400 },
     { a: Infinity },
     { gait: 3 },
     { win: "yes" },
@@ -63,6 +63,10 @@ test("do not render control characters or invalid coordinates", () => {
     { score: "50" },
     { score: 4.5 },
     { score: Infinity },
+    { hero: -1 },
+    { hero: 1.5 },
+    { stance: "1" },
+    { time: NaN },
   ]) {
     assert.equal(validPose({ ...pose, ...patch }), false);
   }
@@ -83,7 +87,7 @@ test("all jackets have independently animated joints and feet at ground level", 
   }
 });
 
-import { replenish, tryTask, completed, stops } from "./adventure.js";
+import { replenish, tryTask, completed, stops, QUESTS } from "./adventure.js";
 import { CAPACITY } from "./online.js";
 import { Vector3 } from "three";
 test("eight-player protocol validates synchronized gestures", () => {
@@ -161,8 +165,18 @@ test("patrol timing, interruption, refill and delivery reward are sequential and
   assert.equal(s.task, 3);
   press();
   press();
-  assert.equal(s.task, stops.length);
+  assert.equal(s.task, 4);
   assert.equal(completed(s), 3);
   assert.equal(s.meals, 3);
   assert.equal(s.st, 100);
+  press();
+  tryTask(s, true, 2);
+  assert.equal(completed(s), 4);
+  s.elapsed = 0.67;
+  press();
+  assert.equal(completed(s), 4);
+  s.elapsed = 0;
+  press();
+  assert.equal(s.task, stops.length);
+  assert.equal(completed(s), QUESTS);
 });

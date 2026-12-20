@@ -36,15 +36,15 @@ export const dodged = (body, jump, spot) =>
   flat(body, spot) > 1.05 || jump > 0.55;
 
 export const rivalList = [
-  ["阿岳", 133, 2, 4],
-  ["小嵐", 10, 1, 3],
-  ["石頭伯", -62, 2, 0],
-  ["雪兒", -199, 6, 1],
-  ["星野", -336, 7, 3],
+  ["阿岳", 133, 2, 4, 0],
+  ["小嵐", 10, 1, 3, 1],
+  ["石頭伯", -62, 2, 0, 0],
+  ["雪兒", -199, 6, 1, 1],
+  ["星野", -336, 7, 3, 2],
 ];
 export function createRivals(scene, pathX, height) {
-  return rivalList.map(([name, z, hero, color], id) => {
-    const root = hiker(color, hero),
+  return rivalList.map(([name, z, hero, color, sex], id) => {
+    const root = hiker(color, hero, sex),
       x = pathX(z) + (id % 2 ? -1.75 : 1.75);
     root.position.set(x, height(x, z) + 0.08, z);
     root.rotation.y = id % 2 ? -Math.PI * 0.7 : Math.PI * 0.7;
@@ -154,6 +154,7 @@ export function createBattle({
     if (!state().berries || !bodyOf(choice) || !begin(choice, now))
       return false;
     state().berries--;
+    sound.cue("throw");
     const root = bodyOf(choice);
     fire(player(), aimAt(root), any(), now, {
       mine: choice,
@@ -205,6 +206,7 @@ export function createBattle({
       if (!active() || dodged(player().position, jump(), s.to)) {
         if (active() && s.foe)
           state().berries = Math.min(12, state().berries + 1);
+        if (active()) sound.cue("dodge");
         burst(
           s.to,
           s.fruit,
@@ -238,6 +240,7 @@ export function createBattle({
         a.kind = "toss";
         a.until = now + 1500;
       }
+      sound.cue("dodge");
       return burst(s.to, s.fruit, now, "被閃開了！", null);
     }
     const points = earn(
@@ -264,12 +267,14 @@ export function createBattle({
       a.until = now + 2700;
     } else rivals[foe.id].win = now;
     reward("duel");
-    sound.cue("rest");
+    sound.cue("victory");
+    if (foe.target === "animal") sound.cry(foe.name);
     end("🏆 " + foe.name + " 認輸了！水果 +3、" + points + " 分");
   }
   function scatter(event, backed, now) {
     const { runners, winner } = contest(wild.animals, event, event.seed);
     if (!winner) return false;
+    sound.cue("dash");
     const pile = group(scene, event.x, height(event.x, event.z) + 0.2, event.z);
     runners.forEach((a, i) => {
       const f = makeFruit(favorites[a.name]);
@@ -322,6 +327,7 @@ export function createBattle({
     );
     if (!thief) return;
     stolenAt = now + 45000;
+    sound.cry(thief.name);
     state().berries--;
     thief.kind = "toss";
     thief.until = now + 1500;
@@ -438,6 +444,7 @@ export function createBattle({
         s.done = true;
         s.winner.kind = "feed";
         s.winner.until = now + 2100;
+        sound.cry(s.winner.name);
         const names = s.winner.name + "搶到水果！";
         if (!s.own) {
           tell(names);
@@ -446,7 +453,7 @@ export function createBattle({
         const guessed = s.backed === s.winner.id;
         const points = earn("scatter", guessed ? "win" : "cheer");
         reward(guessed ? "guess" : "cheer", s.winner.name);
-        sound.cue(guessed ? "rest" : "pickup");
+        sound.cue(guessed ? "victory" : "pickup");
         tell((guessed ? "🎯 猜中了！" : "") + names + " ＋" + points + " 分");
         save();
       }

@@ -2,7 +2,7 @@ import * as T from "three";
 import { vents, ventAt, VENT_RADIUS, zoneAt, SUMMIT, CAMPS } from "./world.js";
 
 // Scenery of the five upper stages. Groups are hidden when far away.
-export function createEnvirons(scene, pathX, height, cube, mat) {
+export function createEnvirons(scene, pathX, height, cube, mat, solids) {
   const parts = [];
   const at = (z) => {
     const g = new T.Group();
@@ -39,6 +39,7 @@ export function createEnvirons(scene, pathX, height, cube, mat) {
     [7.4, 0xd9694f],
   ]) {
     const x = pathX(campZ) + dx;
+    solids.add(x, campZ - 1, 1.25);
     add(
       camp,
       new T.ConeGeometry(1.7, 2.3, 4),
@@ -54,6 +55,7 @@ export function createEnvirons(scene, pathX, height, cube, mat) {
       s = i % 2 ? 1 : -1,
       x = pathX(z) + s * (4.2 + (i % 5) * 1.3),
       g = at(z);
+    solids.add(x, z + 0.3, 0.85);
     for (let k = 0; k < 3; k++) {
       const o = add(
         g,
@@ -132,6 +134,7 @@ export function createEnvirons(scene, pathX, height, cube, mat) {
     if (i % 6 === 0)
       for (const s of [-1, 1]) {
         cube(0.13, 1.25, 0.13, rope, x + s * 2.4, y + 0.6, z, g);
+        solids.add(x + s * 2.4, z, 0.1);
         cube(
           0.05,
           0.3,
@@ -151,6 +154,7 @@ export function createEnvirons(scene, pathX, height, cube, mat) {
         y = height(x, z),
         g = at(z);
       cube(0.22, 1.5, 0.22, marble, x, y + 0.75, z, g);
+      solids.add(x, z, 0.15);
       add(g, shard, gold, x, y + 1.8, z).scale.setScalar(0.24);
     }
   const top = at(SUMMIT),
@@ -160,6 +164,7 @@ export function createEnvirons(scene, pathX, height, cube, mat) {
     const a = i * 0.785 + 0.39,
       x = cx + Math.cos(a) * 7.5,
       z = SUMMIT + Math.sin(a) * 7.5;
+    solids.add(x, z, 0.45);
     add(
       top,
       new T.CylinderGeometry(0.36, 0.44, 5, 8),

@@ -1811,3 +1811,9 @@ body:has(#roomstrip:not([hidden])) .map {
     padding: 0 4px;
   }
 }
+
+#forestLabels .danger {
+  background: #7a2d17ee;
+  border-color: #ffb27d;
+  color: #ffe9d6;
+}

@@ -143,6 +143,7 @@ function cleanEntry(e) {
   return {
     name,
     hero: ids.includes(e.hero) ? e.hero : 0,
+    sex: [0, 1].includes(e.sex) ? e.sex : 2,
     time: e.time,
     score: count(e.score),
     at: e.at,

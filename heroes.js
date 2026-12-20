@@ -2,14 +2,21 @@
 export const heroes = [
   { name: "登山客", hat: "explorer" },
   {
-    name: "雙馬尾少女",
+    name: "雙馬尾",
+    names: ["雙馬尾少年", "雙馬尾少女"],
     hat: "twintails",
     hair: "#8f4a2b",
     pants: "#5b4a7c",
     skin: "#f0bd98",
     size: 0.94,
   },
-  { name: "斗笠阿伯", hat: "bamboo", hair: "#e6e4dc", pants: "#5d5341" },
+  {
+    name: "斗笠旅人",
+    names: ["斗笠阿伯", "斗笠阿嬤"],
+    hat: "bamboo",
+    hair: "#e6e4dc",
+    pants: "#5d5341",
+  },
   {
     name: "熊熊裝",
     hat: "bear",
@@ -35,13 +42,22 @@ export const heroes = [
   },
   { name: "太空人", hat: "space", hair: "#f3f6f7", pants: "#dfe6ea" },
 ];
+// 0 male, 1 female, 2 not shown.
+export const sexes = [
+  { name: "男", mark: " ♂" },
+  { name: "女", mark: " ♀" },
+  { name: "不公開", mark: "" },
+];
+export const validSex = (v) => v === undefined || [0, 1, 2].includes(v);
+export const sexMark = (v) => sexes[v]?.mark ?? "";
+export const heroName = (i, sex) => heroAt(i).names?.[sex] ?? heroAt(i).name;
 export const validHero = (v) =>
   v === undefined || (Number.isInteger(v) && v >= 0 && v < 64);
 export const heroAt = (i) => heroes[i] ?? heroes[0];
 
 const gold = "#e8b63f";
 // Parts are drawn with the hiker's own helpers, in head space.
-export function headgear(kind, head, { oval, box, tube }, coat) {
+export function headgear(kind, head, { oval, box, tube }, coat, sex) {
   const cap = (m) => ((m.userData.cap = true), m);
   const both = [-1, 1];
   if (kind === "twintails") {
@@ -63,8 +79,10 @@ export function headgear(kind, head, { oval, box, tube }, coat) {
   } else if (kind === "bamboo") {
     cap(tube(head, "#d9b673", 0, 0.28, -0.02, 0.02, 0.34, 0.19));
     cap(tube(head, "#a87f3d", 0, 0.185, -0.02, 0.345, 0.345, 0.014));
-    oval(head, "#f1efe8", 0, -0.06, -0.13, 0.09, 0.11, 0.05);
-    oval(head, "#f1efe8", 0, 0.035, -0.17, 0.07, 0.016, 0.02);
+    if (sex !== 1) {
+      oval(head, "#f1efe8", 0, -0.06, -0.13, 0.09, 0.11, 0.05);
+      oval(head, "#f1efe8", 0, 0.035, -0.17, 0.07, 0.016, 0.02);
+    }
   } else if (kind === "bear" || kind === "cat") {
     const fur = kind === "bear" ? "#8a5a34" : "#f2a04a";
     cap(oval(head, fur, 0, 0.17, 0.02, 0.185, 0.19, 0.175));

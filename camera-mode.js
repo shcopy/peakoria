@@ -1,7 +1,7 @@
 import { poses } from "./poses.js";
 const $ = (id) => document.getElementById(id);
 // Photo panel: choose a pose, turn the camera around, then shoot or count down.
-export function createPhotoMode({ canOpen, closeOthers, shoot, beep }) {
+export function createPhotoMode({ canOpen, closeOthers, shoot, beep, pose }) {
   let open = false,
     stance = 0,
     front = true,
@@ -11,7 +11,10 @@ export function createPhotoMode({ canOpen, closeOthers, shoot, beep }) {
   const buttons = poses.map((p, i) => {
     const b = document.createElement("button");
     b.textContent = p.icon + " " + p.name;
-    b.onclick = () => pick(stance === i + 1 ? 0 : i + 1);
+    b.onclick = () => {
+      pick(stance === i + 1 ? 0 : i + 1);
+      pose();
+    };
     $("poses").append(b);
     return b;
   });

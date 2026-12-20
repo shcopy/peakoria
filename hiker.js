@@ -177,7 +177,7 @@ function provisions(torso, head, { arm, elbow }, spare, skin) {
   };
 }
 
-export function hiker(color = 0, hero = 0) {
+export function hiker(color = 0, hero = 0, sex = 2) {
   const look = heroAt(hero),
     { skin, hair, pants } = { ...base, ...look };
   const root = new T.Group(),
@@ -187,19 +187,60 @@ export function hiker(color = 0, hero = 0) {
   const coat = colors[color];
   const legs = [],
     arms = [];
-  oval(hip, pants, 0, 0, 0, 0.208, 0.15, 0.156);
-  box(torso, coat, 0, 0.303, 0, 0.456, 0.593, 0.308, 0.113);
-  oval(torso, coat, 0, 0.498, 0, 0.264, 0.136, 0.155);
+  const woman = sex === 1,
+    man = sex === 0;
+  const wide = woman ? 0.9 : man ? 1.05 : 1;
+  oval(hip, pants, 0, 0, 0, woman ? 0.222 : 0.208, 0.15, 0.156);
+  box(torso, coat, 0, 0.303, 0, 0.456 * wide, 0.593, 0.308, 0.113);
+  oval(torso, coat, 0, 0.498, 0, 0.264 * wide, 0.136, 0.155);
   tube(torso, skin, 0, 0.627, 0, 0.078, 0.094, 0.152);
-  oval(torso, coat, 0, 0.573, 0.061, 0.233, 0.102, 0.164);
+  oval(torso, coat, 0, 0.573, 0.061, 0.233 * wide, 0.102, 0.164);
   box(torso, cord, 0, 0.298, -0.157, 0.013, 0.53, 0.008);
-  box(torso, belt, 0, 0.104, 0.003, 0.479, 0.079, 0.341, 0.027);
+  box(torso, belt, 0, 0.104, 0.003, 0.479 * wide, 0.079, 0.341, 0.027);
   box(torso, "#77857b", 0, 0.104, -0.17, 0.082, 0.055, 0.019);
   oval(head, skin, 0, 0.094, -0.028, 0.147, 0.185, 0.146);
   oval(head, skin, 0, 0.057, -0.166, 0.027, 0.034, 0.031);
   oval(head, hair, 0, 0.131, 0.012, 0.155, 0.185, 0.156);
-  oval(head, hair, 0, 0.005, 0.129, 0.065, 0.09, 0.072);
-  oval(head, hair, 0.021, -0.05, 0.196, 0.054, 0.122, 0.054).rotation.x = -0.45;
+  if (!man) {
+    oval(head, hair, 0, 0.005, 0.129, 0.065, 0.09, 0.072);
+    oval(head, hair, 0.021, -0.05, 0.196, 0.054, 0.122, 0.054).rotation.x =
+      -0.45;
+  } else if (!["robot", "space"].includes(look.hat)) {
+    // Short sideburns and a trimmed beard line.
+    for (const s of [-1, 1])
+      oval(head, hair, s * 0.128, 0.04, -0.055, 0.022, 0.07, 0.04);
+    if (look.hat !== "ninja")
+      oval(head, hair, 0, -0.058, -0.098, 0.075, 0.032, 0.05);
+  }
+  if (woman && !["robot", "space"].includes(look.hat)) {
+    // Long hair falls in front of both shoulders, clear of the backpack.
+    if (look.hat !== "twintails")
+      for (const s of [-1, 1]) {
+        oval(head, hair, s * 0.142, 0.015, -0.03, 0.036, 0.13, 0.06);
+        oval(
+          head,
+          hair,
+          s * 0.148,
+          -0.16,
+          -0.085,
+          0.038,
+          0.14,
+          0.045,
+        ).rotation.z = s * 0.08;
+      }
+    oval(head, "#c75a5a", 0, 0.01, -0.166, 0.034, 0.011, 0.01);
+  } else if (woman)
+    for (const s of [-1, 1])
+      oval(
+        head,
+        coat,
+        s * 0.06 + 0.1,
+        0.33,
+        -0.05,
+        0.055,
+        0.036,
+        0.025,
+      ).rotation.z = s * 0.4;
   if (look.hat === "explorer") {
     tube(head, cream, 0, 0.199, -0.025, 0.246, 0.255, 0.022).userData.cap =
       true;
@@ -209,7 +250,7 @@ export function hiker(color = 0, hero = 0) {
       true;
     tube(head, leather, 0, 0.226, -0.016, 0.167, 0.174, 0.032).userData.cap =
       true;
-  } else headgear(look.hat, head, { oval, box, tube }, coat);
+  } else headgear(look.hat, head, { oval, box, tube }, coat, sex);
   for (const s of [-1, 1]) {
     oval(head, skin, s * 0.14, 0.07, 0, 0.024, 0.043, 0.024);
     oval(head, "#203133", s * 0.064, 0.095, -0.158, 0.062, 0.041, 0.018);
@@ -236,7 +277,7 @@ export function hiker(color = 0, hero = 0) {
         0.009,
       );
     legs.push({ thigh, shin, foot });
-    const arm = joint(torso, s * 0.244, 0.486, 0),
+    const arm = joint(torso, s * 0.244 * wide, 0.486, 0),
       elbow = joint(arm, 0, -0.304, 0);
     arm.rotation.z = s * 0.112;
     oval(arm, coat, 0, -0.028, 0, 0.092, 0.109, 0.093);
@@ -414,7 +455,7 @@ export function hiker(color = 0, hero = 0) {
     }
     gesture(action);
   };
-  root.scale.setScalar(look.size ?? 1);
+  root.scale.setScalar((look.size ?? 1) * (woman ? 0.97 : 1));
   root.traverse((o) => {
     if (o.isMesh) o.userData.hikerPart = true;
   });

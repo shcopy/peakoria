@@ -1,5 +1,5 @@
 import { achievements, clock, sortLog, unlocked } from "./book.js";
-import { heroAt } from "./heroes.js";
+import { heroName, sexMark } from "./heroes.js";
 
 const node = (tag, text, className) => {
   const el = document.createElement(tag);
@@ -43,10 +43,10 @@ function logTable(log, redraw) {
       who = node("span"),
       mark = node("span");
     who.append(
-      node("b", e.name + (e.own ? "（你）" : "")),
+      node("b", e.name + sexMark(e.sex) + (e.own ? "（你）" : "")),
       node(
         "small",
-        heroAt(e.hero).name +
+        heroName(e.hero, e.sex) +
           " · " +
           new Date(e.at).toLocaleDateString("zh-TW") +
           (e.party ? " · 組隊" : ""),

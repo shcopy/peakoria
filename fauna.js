@@ -677,6 +677,10 @@ export function modelFor(root, name) {
             ? 0.52
             : 0.426,
   );
-  const height = new T.Box3().setFromObject(root).max.y + 0.17;
-  return { ...parts, mouth, height };
+  const box = new T.Box3().setFromObject(root),
+    size = box.getSize(new T.Vector3()),
+    height = box.max.y - root.position.y + 0.17;
+  // One circle for the body, between its width and its length.
+  const girth = T.MathUtils.clamp((size.x + size.z) * 0.2, 0.28, 0.75);
+  return { ...parts, mouth, height, girth };
 }

@@ -5,6 +5,9 @@ import { heroPicker } from "./hero-ui.js";
 import { heroes, heroAt } from "./heroes.js";
 import { createPhotoMode } from "./camera-mode.js";
 import { createEnvirons } from "./environs.js";
+import { createSolids } from "./solids.js";
+import { createHazardWalk, kinds } from "./hazards.js";
+import { createHazardView } from "./hazard-view.js";
 import {
   stages,
   zones,
@@ -218,6 +221,7 @@ function instances(geo, material, data) {
   scene.add(im);
   return im;
 }
+const solids = createSolids(pathX);
 const trunks = [],
   rocks = [],
   grasses = [],
@@ -230,6 +234,7 @@ for (let i = 0; i < 1150; i++) {
   let y = height(x, z),
     s = 0.55 + rand() * 1.65;
   trunks.push([x, y + s * 1.25, z, 0.22 * s, 2.5 * s, 0.22 * s, 0]);
+  solids.add(x, z, 0.1 + 0.28 * s);
   rand();
   rand();
 }
@@ -238,6 +243,7 @@ for (let i = 0; i < 600; i++) {
     x = pathX(z) + (rand() < 0.5 ? -1 : 1) * (2.85 + rand() * 25),
     y = height(x, z),
     s = 0.13 + rand() * 0.85;
+  if (s > 0.38) solids.add(x, z, s * 1.1, { top: s * 0.95 });
   rocks.push([
     x,
     y + s * 0.25,
@@ -270,6 +276,7 @@ for (let i = 0; i < 520; i++) {
   if (d < 6 || zone === "lava" || zone === "bridge") continue;
   if (zone === "star" && (d < 14 || i % 3)) continue;
   trunks.push([x, height(x, z) + s * 1.25, z, 0.22 * s, 2.5 * s, 0.22 * s, 0]);
+  solids.add(x, z, 0.1 + 0.28 * s);
 }
 const stone = {
   snow: "#dfeaf0",
@@ -281,6 +288,7 @@ for (let i = 0; i < 420; i++) {
   const z = -165 - rand() * 250,
     x = pathX(z) + (rand() < 0.5 ? -1 : 1) * (2.95 + rand() * 25),
     s = 0.15 + rand() * 1.1;
+  if (s > 0.38) solids.add(x, z, s * 1.1, { top: s * 0.95 });
   rocks.push([
     x,
     height(x, z) + s * 0.25,
@@ -318,6 +326,7 @@ function sign(z, label) {
     y = height(x, z);
   cube(0.22, 2.1, 0.22, darkWood, x, y + 1.05, z);
   cube(1.8, 0.65, 0.12, wood, x, y + 1.85, z);
+  solids.add(x, z, 0.15);
   const c = document.createElement("canvas");
   c.width = 256;
   c.height = 96;
@@ -346,8 +355,10 @@ for (let z = 150; z > SUMMIT; z -= 16) {
     y = height(x, z);
   cube(0.13, 1.1, 0.13, darkWood, x, y + 0.55, z);
   cube(0.25, 0.3, 0.25, gold, x, y + 1.15, z);
+  solids.add(x, z, 0.12);
 }
 function cabin(z, x) {
+  solids.box(x, z, 3, 2.5);
   let y = height(x, z);
   cube(6, 3.1, 5, wood, x, y + 1.55, z);
   const r = mesh(new THREE.ConeGeometry(4.6, 2.1, 4), roof, x, y + 4, z);
@@ -370,6 +381,8 @@ cabin(-149, pathX(-149) - 7);
 const campZ = -80,
   campX = pathX(campZ) + 5,
   campY = height(campX, campZ);
+solids.add(campX, campZ, 1.45);
+solids.add(campX, campZ + 3, 0.95);
 mesh(
   new THREE.ConeGeometry(1.9, 2.5, 3),
   mat(0xe1a74d),
@@ -397,8 +410,10 @@ for (let z = 54; z >= 39; z -= 0.55) {
     y = height(x, z) + 0.24;
   cube(4.65, 0.16, 0.51, wood, x, y, z);
   if (Math.round((54 - z) / 0.55) % 4 === 0) {
-    for (let side of [-1, 1])
+    for (let side of [-1, 1]) {
       cube(0.16, 1.1, 0.16, darkWood, x + side * 2.25, y + 0.6, z);
+      solids.add(x + side * 2.25, z, 0.1);
+    }
   }
 }
 const wx = pathX(48) - 8,
@@ -429,6 +444,8 @@ pool.scale.z = 0.65;
 const summitZ = SUMMIT,
   summitX = pathX(summitZ),
   summitY = height(summitX, summitZ);
+solids.box(summitX, summitZ, 1.2, 1.2);
+solids.add(summitX + 2, summitZ, 0.08);
 mesh(
   new THREE.CylinderGeometry(1.3, 1.7, 0.45, 8),
   mat(0x9da9a1),
@@ -445,20 +462,21 @@ mesh(
 );
 cube(0.1, 4, 0.1, darkWood, summitX + 2, summitY + 2, summitZ);
 cube(1.65, 1, 0.08, mat(0xe0ac55), summitX + 2.8, summitY + 3.4, summitZ);
-let look = { color: 0, hero: 0 };
+let look = { color: 0, hero: 0, sex: 2 };
 try {
   const kept = JSON.parse(localStorage.getItem("peakoria-look"));
   if (heroes[kept?.hero]) look.hero = kept.hero;
+  if ([0, 1, 2].includes(kept?.sex)) look.sex = kept.sex;
   if (Number.isInteger(kept?.color) && kept.color >= 0 && kept.color < 5)
     look.color = kept.color;
 } catch {}
-let player = hiker(look.color, look.hero);
+let player = hiker(look.color, look.hero, look.sex);
 scene.add(player);
 function setPlayer() {
   try {
     localStorage.setItem("peakoria-look", JSON.stringify(look));
   } catch {}
-  const next = hiker(look.color, look.hero);
+  const next = hiker(look.color, look.hero, look.sex);
   next.position.copy(player.position);
   next.rotation.copy(player.rotation);
   scene.remove(player);
@@ -499,8 +517,26 @@ for (let z of [132, 81, 17, -49, -116, -180, -262, -330]) {
 }
 const sound = new MountainSound($("soundBtn"));
 const trail = createTrail(scene, pathX, height, cube, mat);
-const environs = createEnvirons(scene, pathX, height, cube, mat);
+trail.points.forEach(({ x, z }, i) =>
+  solids.add(
+    x,
+    z + (i === 1 ? 0.35 : 0),
+    [0.12, 0.75, 0.55, 0.08, 0.3, 0.6][i],
+    i === 2 ? { when: () => state.task < 3 } : {},
+  ),
+);
+const environs = createEnvirons(scene, pathX, height, cube, mat, solids);
 const slide = { x: 0, z: 0 };
+const trailTop = (x, z) => height(x, z) + 0.08;
+const hazardWalk = createHazardWalk(pathX);
+const hazardView = createHazardView(scene, hazardWalk, trailTop, mat);
+let touching = false,
+  bumpAt = 0,
+  blockedFor = 0,
+  side = 1,
+  stumble = -Infinity,
+  footing = 1,
+  splashAt = 0;
 let burnt = 0,
   scorched = false,
   pace = 1;
@@ -606,6 +642,7 @@ const team = createTeam({
     score: score(state.interactions),
     title: book.titleIndex(),
     hero: look.hero,
+    sex: look.sex,
     stance: photoMode.stance || undefined,
     time: state.win ? state.time : undefined,
     gait: playing ? gait : 0,
@@ -628,11 +665,13 @@ const team = createTeam({
   openBook: () => show("book"),
   openHero: () => show("hero"),
   look,
+  cue: (name) => sound.cue(name),
   onSummit(p) {
     if (!Number.isFinite(p.time)) return;
     book.log({
       name: p.name,
       hero: p.hero,
+      sex: p.sex,
       time: p.time,
       score: p.score,
       at: Date.now(),
@@ -647,6 +686,7 @@ const forest = createForest({
   team,
   camera,
   height,
+  hazards: hazardView,
   pathX,
   player: () => player,
   state: () => state,
@@ -672,6 +712,7 @@ const forest = createForest({
   },
   jump: () => jump,
   sound,
+  solids,
   earn: (kind, target) => earn(state, kind, target),
 });
 const photoMode = createPhotoMode({
@@ -682,7 +723,8 @@ const photoMode = createPhotoMode({
     keys.clear();
   },
   shoot: photo,
-  beep: () => sound.cue("splat"),
+  beep: () => sound.cue("countdown"),
+  pose: () => sound.cue("pose"),
 });
 const back = () => (begun ? resume() : show("start"));
 function scoreDetails() {
@@ -720,7 +762,7 @@ function show(kind) {
     c.replaceChildren();
   } else if (kind === "hero") {
     c.innerHTML =
-      '<h2>選擇角色</h2><p>外型不影響能力。組隊時山友會看到你的角色。</p><div id="heroes"></div><button class="primary" id="closeModal">就決定是你了</button>';
+      '<h2>選擇角色</h2><p>性別與外型不影響能力，組隊時山友看得到。</p><div id="heroes"></div><button class="primary" id="closeModal">就決定是你了</button>';
     heroPicker($("heroes"), look, setPlayer);
     $("closeModal").onclick = back;
   } else if (kind === "book") {
@@ -869,6 +911,11 @@ function start(use) {
   // A 2.x journey that ended at the old summit continues up the new stages.
   if (state.win && state.best > SUMMIT + 10) state.win = false;
   slide.x = slide.z = 0;
+  hazardWalk.reset();
+  blockedFor = 0;
+  bumpAt = 0;
+  footing = 1;
+  splashAt = 0;
   scorched = use && state.best < -236;
   weatherEvent = entryWeather(state.z);
   lastZone = zoneAt(state.z);
@@ -933,6 +980,42 @@ function taskMessage(msg) {
   hud();
   save();
 }
+function groundSound() {
+  const under = hazardWalk.under(),
+    off = Math.abs(state.x - pathX(state.z));
+  if (under === "puddle") return "water";
+  if (under === "mud" || under === "sand") return under;
+  if (
+    off < 2.4 &&
+    ((state.z >= 39 && state.z <= 54) || (state.z >= -349 && state.z <= -301))
+  )
+    return "wood";
+  return (
+    { snow: "snow", lava: "stone", bridge: "stone", star: "stone" }[
+      zoneAt(state.z)
+    ] ?? "soil"
+  );
+}
+// Every button gives a soft tap, unless its action has a sound of its own.
+const voiced = new Set([
+  "jumpBtn",
+  "shutter",
+  "timer",
+  "waveBtn",
+  "gather",
+  "toss",
+  "feed",
+  "smash",
+  "duelThrow",
+  "scatter",
+  "waterBtn",
+  "foodBtn",
+]);
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("button");
+  if (b && !b.disabled && !voiced.has(b.id) && !b.closest("#poses"))
+    sound.cue("tap");
+});
 const campNear = () =>
   CAMPS.findIndex(
     (z) => Math.abs(state.z - z) < 9 && Math.abs(state.x - pathX(z)) < 12,
@@ -940,6 +1023,7 @@ const campNear = () =>
 function doJump() {
   if (playing && !action && jump <= 0.001 && state.st > 4) {
     jumpVel = 5.5;
+    sound.cue("jump");
     state.st -= 4;
   }
 }
@@ -982,6 +1066,7 @@ function interact() {
       book.log({
         name: team.nickname(),
         hero: look.hero,
+        sex: look.sex,
         time: state.elapsed,
         score: score(state.interactions),
         at: Date.now(),
@@ -1026,6 +1111,7 @@ function photo() {
   a.download = "Peakoria-" + Date.now() + ".png";
   a.href = renderer.domElement.toDataURL("image/png");
   a.click();
+  sound.cue("shutter");
   const seen = forest.inFrame(),
     added = book.photographed(seen);
   tell(
@@ -1297,11 +1383,12 @@ function loop(now) {
       tell("抵達任務點，按 E 或點擊互動");
     }
     if (auto && !action) {
-      let targetX = pathX(state.z - 1.7);
+      let targetX = pathX(state.z - 1.7) + hazardWalk.detour(state.z);
       dx = clamp((targetX - state.x) * 0.9, -1.4, 1.4);
       dy = -1;
       yaw = 0;
-      if (state.z <= summitZ + 1) {
+      if (blockedFor > 0.35) dx = side * 1.2;
+      if (state.z <= summitZ + 2.4) {
         stopAuto();
         interact();
       }
@@ -1310,7 +1397,8 @@ function loop(now) {
     const zone = zoneAt(state.z),
       air = weathers[weatherEvent],
       want = { x: 0, z: 0 };
-    pace = air.speed * terrainSpeed(state.z, state.x - pathX(state.z));
+    pace =
+      air.speed * terrainSpeed(state.z, state.x - pathX(state.z)) * footing;
     if (mag > 0.12) {
       if (photoMode.open) photoMode.close();
       moving = true;
@@ -1343,12 +1431,56 @@ function loop(now) {
     glide(slide, want, state.z, dt);
     const push =
       zone === "bridge" && !action && !photoMode.open ? gust(state.elapsed) : 0;
-    state.z = clamp(state.z + slide.z * dt, SUMMIT - 7, 174);
-    state.x = clamp(
-      state.x + (slide.x + push * 0.55) * dt,
-      pathX(state.z) - 23,
-      pathX(state.z) + 23,
+    const from = { x: state.x, z: state.z };
+    const hit = solids.move(
+      state,
+      (slide.x + push * 0.55) * dt,
+      slide.z * dt,
+      jump,
+      forest.bodies().concat(team.bodies()),
+      dt,
     );
+    if (
+      hit &&
+      !touching &&
+      Math.hypot(slide.x, slide.z) > 2 &&
+      state.elapsed > bumpAt
+    ) {
+      bumpAt = state.elapsed + 0.5;
+      sound.cue("bump");
+    }
+    touching = hit;
+    if (hit && dt) {
+      // Lose the speed that went into the obstacle and keep sliding along it.
+      slide.x = clamp((state.x - from.x) / dt, -9, 9);
+      slide.z = clamp((state.z - from.z) / dt, -9, 9);
+    }
+    const stuck = auto && hit && from.z - state.z < 1.2 * dt;
+    if (stuck && blockedFor <= 0) side = state.x >= pathX(state.z) ? -1 : 1;
+    blockedFor = stuck
+      ? blockedFor + dt
+      : Math.max(0, Math.min(0.7, blockedFor) - dt);
+    state.z = clamp(state.z, SUMMIT - 7, 174);
+    state.x = clamp(state.x, pathX(state.z) - 23, pathX(state.z) + 23);
+    const step = hazardWalk.step(state, jump, state.elapsed, dt);
+    footing = step.speed;
+    if (step.entered) {
+      const { name, icon, loss, drain, hold } = kinds[step.entered.kind];
+      if (hold) slide.x = slide.z = 0;
+      sound.cue(step.entered.kind);
+      stumble = performance.now();
+      tell(
+        icon +
+          " 踩到" +
+          name +
+          "！體力 -" +
+          loss +
+          (drain ? "，停留會持續流失，快離開！" : ""),
+      );
+    } else if (step.draining && state.elapsed > splashAt) {
+      splashAt = state.elapsed + 0.8;
+      sound.cue(hazardWalk.under());
+    }
     if (state.elapsed > burnt && jump < 0.9) {
       const vent = environs.burning(state, state.elapsed);
       if (vent) {
@@ -1358,7 +1490,7 @@ function loop(now) {
         slide.x = (state.x >= vent.x ? 1 : -1) * 4;
         state.x += (state.x >= vent.x ? 1 : -1) * 1.2;
         jumpVel = 4;
-        sound.cue("splat");
+        sound.cue("burn");
         tell("燙！火口噴發，體力 -14");
       }
     }
@@ -1397,7 +1529,9 @@ function loop(now) {
       }
     }
     jumpVel -= 13 * dt;
+    const falling = jump > 0 && jumpVel < -1;
     jump = Math.max(0, jump + jumpVel * dt);
+    if (falling && jump === 0) sound.cue("land");
     if (jump === 0) jumpVel = 0;
     saveT += dt;
     if (saveT > 5) {
@@ -1417,6 +1551,9 @@ function loop(now) {
     action,
     state.task === 3,
   );
+  const trip = (now - stumble) / 520;
+  if (trip >= 0 && trip < 1 && !action) player.userData.flinch(trip);
+  hazardView.update(state.z, state.elapsed, t);
   if (photoMode.stance && !action && !moving)
     player.userData.strike(photoMode.stance, t);
   const portrait = photoMode.frame(dt);
@@ -1567,8 +1704,9 @@ function loop(now) {
     playing,
     stage: state.stage,
     weather: weatherEvent,
-    moving,
+    moving: moving && jump === 0,
     run,
+    ground: groundSound(),
   });
   renderer.render(scene, camera);
 }

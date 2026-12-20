@@ -33,6 +33,8 @@ export function createForest({
   save,
   canAct,
   stop,
+  hazards,
+  solids,
   shots,
   onImpact,
   onReward,
@@ -45,6 +47,7 @@ export function createForest({
     rivals = createRivals(scene, pathX, height);
   const species = [...new Set(wild.animals.map((a) => a.name))];
   const portraits = new Map();
+  for (const p of wild.patches) solids.add(p.x, p.z, 0.65, { top: 0.75 });
   function guide(container) {
     const fed = state().fed;
     const count = zodiac.filter((n) => fed.includes(n)).length;
@@ -328,6 +331,7 @@ export function createForest({
     s.berries = Math.min(12, s.berries + 3);
     save();
     updatePanel(now);
+    sound.cue("gather");
     tell("松果和綜合果籃已補充！");
   };
   function launch(event, source, now, senderName = "你") {
@@ -378,6 +382,7 @@ export function createForest({
       return;
     const event = { kind, target: choice.target, id: choice.id };
     if (!launch(event, player(), now)) return;
+    sound.cue("throw");
     stop();
     cooldown = now + 1500;
     s[slot]--;
@@ -436,7 +441,9 @@ export function createForest({
   }
   const animalLabels = wild.animals.map(() => label()),
     rivalLabels = rivals.map(() => label()),
-    patchLabel = label();
+    patchLabel = label(),
+    dangerLabel = label();
+  dangerLabel.className = "danger";
   function mark(el, root, y, text) {
     pos.copy(root.position);
     pos.y += y;
@@ -489,6 +496,7 @@ export function createForest({
     if (animal) {
       animal.kind = event.kind;
       animal.until = now + (food ? 2700 : 1500);
+      sound.cry(animal.name);
     }
     const { points, restored } = resolveImpact(state(), f, player());
     if (points && animal && food && !state().fed.includes(animal.name)) {
@@ -496,6 +504,7 @@ export function createForest({
       if ($("guide")) guide($("guide"));
     }
     if (points) onImpact(event, animal?.name);
+    if (!animal) sound.cue(food ? "pickup" : "bump");
     const el = label();
     el.className = "effect";
     const reaction = food ? "♥ " + f.item.name : animal ? "咻！" : "噗！";
@@ -637,7 +646,18 @@ export function createForest({
     }
     return [...names];
   }
+  // Animals and challengers near the hiker, at their current positions.
+  function bodies() {
+    const list = [];
+    for (const a of wild.animals)
+      if (a.root.visible && Math.abs(a.root.position.z - state().z) < 6)
+        list.push({ x: a.root.position.x, z: a.root.position.z, r: a.girth });
+    for (const r of rivals)
+      if (Math.abs(r.z - state().z) < 6) list.push({ x: r.x, z: r.z, r: 0.36 });
+    return list;
+  }
   return {
+    bodies,
     inFrame,
     guide,
     close,
@@ -678,6 +698,17 @@ export function createForest({
             $("chatHint").textContent = chatTip;
         }
       }
+      // Warn about the next hazard ahead, once it is close enough to react.
+      const s = state(),
+        danger = hazards.items
+          .filter(
+            ({ h }) =>
+              h.z < s.z + 1 && distance(h, s) < 11 && distance(h, s) > 1,
+          )
+          .sort((a, b) => distance(a.h, s) - distance(b.h, s))[0];
+      if (danger && canAct())
+        mark(dangerLabel, danger.root, danger.height, hazards.title(danger.h));
+      else dangerLabel.hidden = true;
       rivals.forEach((r, i) => {
         if (canAct() && distance(r, state()) <= 12)
           mark(rivalLabels[i], r.root, r.height, "⚔ " + r.name);

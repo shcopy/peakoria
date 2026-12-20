@@ -1,10 +1,11 @@
+import { sfx, steps, voiceOf, pitchOf } from "./sfx.js";
 // Original, procedural ambient score "Above the Clouds" for Peakoria.
 // All tones and textures are synthesized in Web Audio, without third-party recordings.
 export class MountainSound {
   constructor(button) {
     this.button=button; this.ctx=null; this.enabled=true; this.playing=false;
     this.stage=0; this.weather=''; this.speed=0; this.stepTime=0; this.beat=0;
-    this.nextNote=0; this.nextBird=0; this.timer=null;
+    this.nextNote=0; this.nextBird=0; this.timer=null;this.last={};
     try { this.enabled=localStorage.getItem('peakoria-sound')!=='off'; } catch {}
     this.updateButton();
     button.addEventListener('click',()=>this.toggle());
@@ -99,18 +100,51 @@ export class MountainSound {
       g.connect(this.fx);source.start(t);source.stop(t+.135)
     }
   }
-  footstep(){
-    if(!this.ctx||!this.enabled)return;
-    const c=this.ctx,t=c.currentTime,src=c.createBufferSource(),f=c.createBiquadFilter(),a=c.createGain();src.buffer=this.noise;f.type='bandpass';f.frequency.value=280+Math.random()*120;f.Q.value=.8;a.gain.setValueAtTime(.15,t);a.gain.exponentialRampToValueAtTime(.0001,t+.11);src.connect(f).connect(a).connect(this.fx);src.start(t,Math.random()*2,.12);src.onended=()=>{src.disconnect();f.disconnect();a.disconnect()};
+  // Plays the layers of one action sound. Rate shifts the pitch.
+  play(name,rate=1){
+    const c=this.ctx,layers=sfx[name];
+    if(!layers||!c||!this.enabled||c.state!=='running')return false;
+    // The same sound twice in one moment only gets louder, so skip it.
+    if(c.currentTime-(this.last[name]??-1)<.05)return true;
+    this.last[name]=c.currentTime;
+    for(const [kind,from,to,delay,length,level] of layers){
+      const t=c.currentTime+delay,g=c.createGain(),end=t+length;
+      let source,filter;
+      if(kind==='noise'){
+        source=c.createBufferSource();source.buffer=this.noise;
+        filter=c.createBiquadFilter();filter.type='bandpass';filter.Q.value=.9;
+        filter.frequency.setValueAtTime(from*rate,t);filter.frequency.exponentialRampToValueAtTime(to*rate,end);
+        source.connect(filter).connect(g);
+      }else{
+        source=c.createOscillator();source.type=kind;
+        source.frequency.setValueAtTime(from*rate,t);source.frequency.exponentialRampToValueAtTime(to*rate,end);
+        source.connect(g);
+      }
+      // Filtered brown noise is quiet, so lift it to the level of the tones.
+      const peak=level*(kind==='noise'?2.4:1);
+      g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+Math.min(.012,length/3));
+      g.gain.exponentialRampToValueAtTime(.0001,end);
+      g.connect(this.fx);
+      if(kind==='noise')source.start(t,Math.random()*2,length+.02);else{source.start(t);source.stop(end+.02)}
+      source.onended=()=>{source.disconnect();filter?.disconnect();g.disconnect()};
+    }
+    return true;
   }
-  frame(dt,{playing,stage,weather,moving,run}){
+  cry(name){this.play(voiceOf(name),pitchOf(name))}
+  footstep(ground){
+    if(!this.ctx||!this.enabled)return;
+    const [hz,level,length]=steps[ground]??steps.soil;
+    const c=this.ctx,t=c.currentTime,src=c.createBufferSource(),f=c.createBiquadFilter(),a=c.createGain();src.buffer=this.noise;f.type='bandpass';f.frequency.value=hz*(.85+Math.random()*.3);f.Q.value=.8;a.gain.setValueAtTime(level,t);a.gain.exponentialRampToValueAtTime(.0001,t+length);src.connect(f).connect(a).connect(this.fx);src.start(t,Math.random()*2,length+.01);src.onended=()=>{src.disconnect();f.disconnect();a.disconnect()};
+  }
+  frame(dt,{playing,stage,weather,moving,run,ground}){
     this.playing=playing;this.stage=stage;this.weather=weather;
     if(!playing||!moving){this.stepTime=0;return}
-    this.stepTime+=dt;if(this.stepTime>(run?.26:.47)){this.stepTime=0;this.footstep()}
+    this.stepTime+=dt;if(this.stepTime>(run?.26:.47)){this.stepTime=0;this.footstep(ground)}
   }
-  cue(type){
+  cue(type,rate){
+    if(sfx[type])return this.play(type,rate);
     if(!this.ctx||!this.enabled||this.ctx.state!=='running')return;
-    const now=this.ctx.currentTime,notes=type==='summit'?[67,71,74,79,86]:type==='pickup'?[79,83,86]:type==='splat'?[52,45]:type==='rest'?[67,71,76]:[74,79];
+    const now=this.ctx.currentTime,notes=type==='summit'?[67,71,74,79,86]:type==='pickup'?[79,83,86]:type==='rest'?[67,71,76]:[74,79];
     notes.forEach((n,i)=>this.tone(n,now+i*.12,.75,.12,this.fx,'sine',.02));
   }
 }

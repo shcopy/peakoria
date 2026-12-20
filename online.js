@@ -1,7 +1,7 @@
 import { validScore } from "./scoring.js";
 import { acceptEvent, validEvent } from "./events.js";
 import { validTitle } from "./book.js";
-import { validHero } from "./heroes.js";
+import { validHero, validSex } from "./heroes.js";
 import { validStance } from "./poses.js";
 import { SUMMIT } from "./world.js";
 export const CAPACITY = 8;
@@ -43,6 +43,7 @@ export function validPose(p) {
     (p.score === undefined || validScore(p.score)) &&
     validTitle(p.title) &&
     validHero(p.hero) &&
+    validSex(p.sex) &&
     validStance(p.stance) &&
     (p.time === undefined ||
       (Number.isFinite(p.time) && p.time >= 0 && p.time < 1e6)) &&

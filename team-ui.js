@@ -11,6 +11,7 @@ import {
 } from "./online.js";
 import { hiker, colors } from "./hiker.js";
 import { heroPicker } from "./hero-ui.js";
+import { sexMark } from "./heroes.js";
 import * as T from "three";
 const $ = (id) => document.getElementById(id);
 const invited = () =>
@@ -33,6 +34,7 @@ export function createTeam({
   openHero,
   look,
   onSummit,
+  cue,
 }) {
   let nickname = "山友" + (Math.floor(Math.random() * 900) + 100),
     waveEnd = 0,
@@ -49,7 +51,7 @@ export function createTeam({
         const label = document.createElement("span");
         label.className = "nameplate";
         $("labels").appendChild(label);
-        const model = hiker(p.color, p.hero);
+        const model = hiker(p.color, p.hero, p.sex);
         scene.add(model);
         member = {
           model,
@@ -66,6 +68,7 @@ export function createTeam({
       }
       if (wave) {
         member.wave = performance.now() + 1900;
+        cue("wave");
         tell(p.name + " 向大家揮手！");
       }
       if (!member.win && p.win) {
@@ -76,6 +79,7 @@ export function createTeam({
       member.label.textContent =
         (p.win ? "⚑ " : wave || member.wave > performance.now() ? "👋 " : "") +
         p.name +
+        sexMark(p.sex) +
         (titleName(p.title) ? "\n" + titleName(p.title) : "");
       member.label.style.borderColor = colors[p.color];
     },
@@ -113,18 +117,22 @@ export function createTeam({
           id: party.id,
           name: nickname + "（你）",
           color: look.color,
+          sex: look.sex,
           score: own.score,
           win: own.win,
           title: own.title,
         },
         ...[...party.peers].map(([id, p]) => ({ ...p, id })),
       ]);
-      for (const { name, color: k, win, score, rank, title } of rows) {
+      for (const { sex, name, color: k, win, score, rank, title } of rows) {
         const row = document.createElement("div");
         const label = document.createElement("span"),
           value = document.createElement("b");
         label.textContent =
-          (rank ? "#" + rank + "  " : "") + name + (win ? " ⚑" : "");
+          (rank ? "#" + rank + "  " : "") +
+          name +
+          sexMark(sex) +
+          (win ? " ⚑" : "");
         if (titleName(title)) {
           const tag = document.createElement("small");
           tag.textContent = titleName(title);
@@ -170,7 +178,7 @@ export function createTeam({
     c.innerHTML =
       "<h2>多人登山</h2><p>最多 " +
       CAPACITY +
-      ' 人同遊。建立房間後分享連結，或輸入好友的 12 碼房號加入。</p><form id="teamForm"><label>暱稱<input required maxlength="12" autocomplete="off" id="nick"></label><fieldset><legend>角色與外套</legend><div id="teamHero"></div></fieldset><label>好友房號<input id="roomInput" maxlength="16" placeholder="輸入 12 碼，或建立新房間" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div id="teamError" role="alert"></div><button class="primary" id="joinParty" type="submit">加入房間</button><button class="secondary" id="newParty" type="button">建立新房間</button></form><p class="notice">使用公開 Nostr 中繼站協助配對。WebRTC 直連時隊友可能得知你的 IP，請只邀請信任的朋友。</p><button class="plain" id="teamBack">返回</button>';
+      ' 人同遊。建立房間後分享連結，或輸入好友的 12 碼房號加入。</p><form id="teamForm"><label>暱稱<input required maxlength="12" autocomplete="off" id="nick"></label><fieldset><legend>性別、角色與外套</legend><div id="teamHero"></div></fieldset><label>好友房號<input id="roomInput" maxlength="16" placeholder="輸入 12 碼，或建立新房間" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div id="teamError" role="alert"></div><button class="primary" id="joinParty" type="submit">加入房間</button><button class="secondary" id="newParty" type="button">建立新房間</button></form><p class="notice">使用公開 Nostr 中繼站協助配對。WebRTC 直連時隊友可能得知你的 IP，請只邀請信任的朋友。</p><button class="plain" id="teamBack">返回</button>';
     $("nick").value = nickname;
     if (validCode(invited())) $("roomInput").value = displayCode(invited());
     const choice = { ...look };
@@ -246,20 +254,12 @@ export function createTeam({
     if (!party.code) return;
     const own = getPose(),
       now = performance.now();
-    const sorted = [...remote.keys(), party.id].sort();
     for (const [id, m] of remote) {
       const p = party.peers.get(id);
       if (!p) continue;
-      const near = Math.hypot(own.x - p.x, own.z - p.z) < 1.1;
-      const slot = sorted.indexOf(id),
-        ownSlot = sorted.indexOf(party.id);
-      const offset = near ? ((slot % 3) - (ownSlot % 3)) * 0.83 : 0;
-      const depth = near
-        ? (Math.floor(slot / 3) - Math.floor(ownSlot / 3)) * 1.05
-        : 0;
       const k = 1 - Math.exp(-dt * 12);
-      m.x += (p.x + offset - m.x) * k;
-      m.z += (p.z + depth - m.z) * k;
+      m.x += (p.x - m.x) * k;
+      m.z += (p.z - m.z) * k;
       m.j += (p.j - m.j) * k;
       m.angle +=
         Math.atan2(Math.sin(p.a - m.angle), Math.cos(p.a - m.angle)) * k;
@@ -308,6 +308,7 @@ export function createTeam({
   $("waveBtn").onclick = () => {
     waveEnd = performance.now() + 1900;
     party.signal();
+    cue("wave");
     tell("已向隊友揮手");
   };
   window.addEventListener("pagehide", () => {
@@ -319,6 +320,17 @@ export function createTeam({
   });
   return {
     remote,
+    bodies: () => {
+      const own = getPose();
+      return [...remote]
+        .filter(([, m]) => Math.abs(m.z - own.z) < 6)
+        .map(([id, m]) => ({
+          x: m.x,
+          z: m.z,
+          r: 0.36,
+          nudge: party.id < id ? -1 : 1,
+        }));
+    },
     nickname: () => nickname,
     refreshRanks,
     models: () => [...remote.values()].map((m) => m.model),

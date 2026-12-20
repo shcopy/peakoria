@@ -5,6 +5,8 @@
   "main": "server/worker.js",
   "compatibility_date": "2026-12-16",
   "observability": { "enabled": true },
+  // Cloudflare only builds by itself when there is no config file, so do it here.
+  "build": { "command": "npm run build" },
   "assets": {
     "directory": "dist",
     "not_found_handling": "single-page-application",

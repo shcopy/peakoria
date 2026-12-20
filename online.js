@@ -59,8 +59,9 @@ function token() {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export class Party {
-  constructor({ read, arrive, depart, status, room, lost, open }) {
+  constructor({ read, arrive, depart, status, room, lost, open, seat }) {
     Object.assign(this, { read, arrive, depart, status, room, lost });
+    this.seat = seat ?? token;
     this.open = open ?? ((url) => new WebSocket(url));
     this.peers = new Map();
     this.code = "";
@@ -80,7 +81,7 @@ export class Party {
     this.wave = 0;
     this.tries = 0;
     this.isPublic = isPublic;
-    this.token = token();
+    this.token = this.seat();
     this.status("連線中…");
     try {
       await this.connect(version, create);

@@ -268,6 +268,8 @@ function connect() {
       status: (s) => party && (party.said = s),
       lost: (m) => log.push("lost " + m),
       open,
+      // Each pretend browser tab has its own seat.
+      seat: () => token(name === "阿明" ? 101 : 102),
     });
     party.onEvent = (e, id, p) => log.push(p.name + ": " + (e.text ?? e.kind));
     return { party, log };

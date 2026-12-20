@@ -39,6 +39,7 @@
 - /api/rooms 回傳公開房間列表，/api/room/房號 是房間的 WebSocket 連線，只接受同網域的頁面。
 - 自訂網域沿用 Cloudflare 後台的設定。
 - 本機開發請先 npm run build，再開兩個終端機分別執行 npm run rooms 與 npm run dev。直接開 http://localhost:8787 可測試建置後的完整版本。
+- 每次部署後，GitHub Actions 會執行 scripts/check-rooms.mjs，讓兩位測試山友在正式站的私人房間見面並傳訊息，確認多人功能可用。
 - 已發布的 Durable Objects migrations 請勿修改，需要變更時新增一筆。
 
 ## 山友聊天室與山林互動
@@ -179,7 +180,7 @@
 
 ## 開發與 Cloudflare 建置
 
-使用 Node.js 22.19 以上，在專案根目錄執行以下指令。
+使用 Node.js 26（版本寫在 .node-version，最低需求 22.19），在專案根目錄執行以下指令。
 
 ```sh
 npm ci

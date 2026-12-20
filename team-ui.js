@@ -8,7 +8,10 @@ import {
   displayCode,
   validCode,
   cleanName,
+  listRooms,
+  reasons,
 } from "./online.js";
+import { stages } from "./world.js";
 import { hiker, colors } from "./hiker.js";
 import { heroPicker } from "./hero-ui.js";
 import { sexMark } from "./heroes.js";
@@ -95,7 +98,105 @@ export function createTeam({
       liveStatus = text;
       refresh();
     },
+    room: () => {
+      if ($("visibility")) showVisibility();
+      refresh();
+    },
+    lost: (message) => failed(message),
   });
+  let asking = "";
+  function failed(message) {
+    liveStatus = "";
+    refresh();
+    // Keep the invitation only when trying again later could work.
+    if (message !== reasons.offline && location.hash.startsWith("#room="))
+      history.replaceState(null, "", location.pathname);
+    exitParty();
+    showParty();
+    $("teamError").textContent = message;
+    $("teamError").scrollIntoView({ block: "center" });
+  }
+  // Only the host can list a room at the entrance or take it off again.
+  function showVisibility() {
+    const box = $("visibility"),
+      on = party.isPublic;
+    box.replaceChildren();
+    const text = document.createElement("p");
+    text.textContent = on
+      ? "🌐 公開房間：任何人都能從入口看到並加入。"
+      : "🔒 私人房間：只有拿到連結或房號的人能加入。";
+    box.append(text);
+    if (!party.hosting) return;
+    const b = document.createElement("button");
+    b.className = "plain";
+    b.textContent = on ? "改為私人" : "改為公開";
+    b.onclick = () => party.setPublic(!on);
+    box.append(b);
+  }
+  // The second press confirms, so a slip of the finger removes nobody.
+  function memberActions(id, name) {
+    const box = document.createElement("div");
+    box.className = "memberActions";
+    const add = (kind, label, run) => {
+      const b = document.createElement("button"),
+        key = kind + id;
+      b.textContent = asking === key ? "確定" + label + "？" : label;
+      b.setAttribute("aria-label", label + " " + name);
+      b.onclick = () => {
+        if (asking !== key) asking = key;
+        else {
+          asking = "";
+          run();
+        }
+        refreshRanks();
+      };
+      box.append(b);
+    };
+    add("block", "封鎖", () => {
+      party.block(id);
+      tell("已封鎖 " + name + "，你們不會再看到彼此");
+    });
+    if (party.hosting)
+      add("kick", "踢出", () => {
+        party.kick(id);
+        tell("已將 " + name + " 移出房間");
+      });
+    return box;
+  }
+  let polling = 0;
+  async function loadRooms() {
+    const box = $("publicRooms");
+    if (!box) return clearInterval(polling);
+    const rooms = await listRooms();
+    if (!box.isConnected) return;
+    box.replaceChildren();
+    const note = (text) => {
+      const p = document.createElement("p");
+      p.textContent = text;
+      box.append(p);
+    };
+    if (!rooms) return note("目前連不上多人伺服器，稍後會自動再試。");
+    if (!rooms.length)
+      return note("現在沒有公開房間。開一間公開房間，讓大家找到你！");
+    for (const { code, host, count, stage } of rooms) {
+      const b = document.createElement("button"),
+        who = document.createElement("span"),
+        name = document.createElement("b"),
+        where = document.createElement("small"),
+        size = document.createElement("em");
+      b.type = "button";
+      name.textContent = host + " 的隊伍";
+      where.textContent = "目前在 " + (stages[stage] ?? stages[0]).name;
+      size.textContent =
+        count >= CAPACITY ? "已滿" : count + " / " + CAPACITY + "  加入";
+      b.disabled = count >= CAPACITY;
+      b.onclick = () =>
+        $("teamForm").dispatchEvent(new CustomEvent("pick", { detail: code }));
+      who.append(name, where);
+      b.append(who, size);
+      box.append(b);
+    }
+  }
   function refresh() {
     $("teamBtn").textContent = party.code
       ? "隊伍 " + (1 + remote.size) + "/" + CAPACITY
@@ -124,7 +225,7 @@ export function createTeam({
         },
         ...[...party.peers].map(([id, p]) => ({ ...p, id })),
       ]);
-      for (const { sex, name, color: k, win, score, rank, title } of rows) {
+      for (const { id, sex, name, color: k, win, score, rank, title } of rows) {
         const row = document.createElement("div");
         const label = document.createElement("span"),
           value = document.createElement("b");
@@ -140,7 +241,9 @@ export function createTeam({
         }
         value.textContent = rank ? score + " 分" : "舊版";
         row.style.borderLeft = "4px solid " + colors[k];
+        if (id === party.host) label.prepend("👑 ");
         row.append(label, value);
+        if (id !== party.id) row.append(memberActions(id, name));
         list.appendChild(row);
       }
     }
@@ -151,7 +254,8 @@ export function createTeam({
       c.innerHTML =
         '<h2>登山小隊</h2><div id="peerStatus"></div><span class="roomCode">' +
         displayCode(party.code) +
-        '</span><button id="shareLink" class="secondary">複製邀請連結</button><input id="manualLink" aria-label="邀請連結" readonly hidden><h3 class="rankTitle">房內互動排行</h3><div id="members"></div><button class="primary" id="teamBack">回到山徑</button><button class="plain" id="leaveRoom">離開隊伍</button>';
+        '</span><div id="visibility"></div><button id="shareLink" class="secondary">複製邀請連結</button><input id="manualLink" aria-label="邀請連結" readonly hidden><h3 class="rankTitle">房內互動排行</h3><div id="members"></div><button class="primary" id="teamBack">回到山徑</button><button class="plain" id="leaveRoom">離開隊伍</button>';
+      showVisibility();
       $("teamBack").onclick = back;
       $("leaveRoom").onclick = () => {
         leave();
@@ -178,11 +282,28 @@ export function createTeam({
     c.innerHTML =
       "<h2>多人登山</h2><p>最多 " +
       CAPACITY +
-      ' 人同遊。建立房間後分享連結，或輸入好友的 12 碼房號加入。</p><form id="teamForm"><label>暱稱<input required maxlength="12" autocomplete="off" id="nick"></label><fieldset><legend>性別、角色與外套</legend><div id="teamHero"></div></fieldset><label>好友房號<input id="roomInput" maxlength="16" placeholder="輸入 12 碼，或建立新房間" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div id="teamError" role="alert"></div><button class="primary" id="joinParty" type="submit">加入房間</button><button class="secondary" id="newParty" type="button">建立新房間</button></form><p class="notice">使用公開 Nostr 中繼站協助配對。WebRTC 直連時隊友可能得知你的 IP，請只邀請信任的朋友。</p><button class="plain" id="teamBack">返回</button>';
+      ' 人同遊。從公開房間挑一隊，或輸入好友的 12 碼房號。</p><form id="teamForm"><label>暱稱<input required maxlength="12" autocomplete="off" id="nick"></label><h3 class="rankTitle">公開房間</h3><div id="publicRooms" aria-live="polite"><p>正在尋找房間…</p></div><label>好友房號<input id="roomInput" maxlength="16" placeholder="輸入 12 碼" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div id="teamError" role="alert"></div><button class="primary" id="joinParty" type="submit">加入房間</button><h3 class="rankTitle">自己開一間</h3><div class="tabs" role="group" aria-label="房間類型"><button type="button" data-open="0" aria-pressed="true">🔒 私人</button><button type="button" data-open="1" aria-pressed="false">🌐 公開</button></div><p class="notice" id="openNote"></p><button class="secondary" id="newParty" type="button">建立新房間</button><details id="looks"><summary>更換性別、角色與外套</summary><div id="teamHero"></div></details></form><p class="notice">訊息由 Peakoria 伺服器轉送，山友看不到你的 IP 位址。聊天不會保存。</p><button class="plain" id="teamBack">返回</button>';
     $("nick").value = nickname;
     if (validCode(invited())) $("roomInput").value = displayCode(invited());
     const choice = { ...look };
     heroPicker($("teamHero"), choice, () => {});
+    let isPublic = false;
+    const kinds = [...c.querySelectorAll("[data-open]")];
+    const choose = (on) => {
+      isPublic = on;
+      for (const b of kinds)
+        b.setAttribute("aria-pressed", String((b.dataset.open === "1") === on));
+      $("openNote").textContent = on
+        ? "任何人都能加入並在房內聊天。請勿透露真名、電話或地址，遇到不友善的人可以封鎖或踢出。"
+        : "只有拿到邀請連結或房號的人能加入。";
+      $("newParty").textContent = on ? "建立公開房間" : "建立私人房間";
+    };
+    for (const b of kinds) b.onclick = () => choose(b.dataset.open === "1");
+    choose(false);
+    clearInterval(polling);
+    loadRooms();
+    polling = setInterval(loadRooms, 10000);
+    $("teamForm").addEventListener("pick", (e) => connect(e.detail));
     const enable = () => {
       const yes = !!$("roomInput").value.trim();
       $("joinParty").disabled = !yes;
@@ -196,12 +317,12 @@ export function createTeam({
         history.replaceState(null, "", location.pathname);
       back();
     };
-    $("newParty").onclick = () => connect(makeCode());
+    $("newParty").onclick = () => connect(makeCode(), true);
     $("teamForm").onsubmit = (e) => {
       e.preventDefault();
       connect(cleanCode($("roomInput").value));
     };
-    async function connect(code) {
+    async function connect(code, create = false) {
       const name = cleanName($("nick").value);
       if (!name || !validCode(code)) {
         $("teamError").textContent = !name
@@ -217,11 +338,9 @@ export function createTeam({
       } catch {}
       play();
       liveStatus = "連線中…";
-      party.join(code).catch(() => {
-        leave();
-        exitParty();
-        showParty();
-        $("teamError").textContent = "連線失敗，請使用支援 WebRTC 的瀏覽器重試";
+      party.join(code, { create, isPublic: create && isPublic }).catch((e) => {
+        // Leaving or switching rooms while connecting is not a failure.
+        if (e.message !== "closed") failed(e.message);
       });
       history.replaceState(null, "", niceLink(code));
       refresh();
@@ -230,6 +349,7 @@ export function createTeam({
   }
   function leave() {
     waveEnd = 0;
+    asking = "";
     party.leave();
     liveStatus = "";
     refresh();
@@ -242,7 +362,15 @@ export function createTeam({
       (hasSave()
         ? '<button class="plain" id="resumeSaved">繼續上次旅程</button>'
         : "") +
-      '<div class="startLinks"><button class="plain" id="startHero">選擇角色</button><button class="plain" id="startBook">登山手冊</button></div>';
+      '<div class="startLinks"><button class="plain" id="startHero">選擇角色</button><button class="plain" id="startBook">登山手冊</button></div><button class="plain" id="openRooms" hidden></button>';
+    const link = $("openRooms");
+    link.onclick = showParty;
+    listRooms().then((rooms) => {
+      const free = rooms?.filter((r) => r.count < CAPACITY).length;
+      if (!free || !link.isConnected) return;
+      link.textContent = "🌐 現在有 " + free + " 間公開房間可以加入 ›";
+      link.hidden = false;
+    });
     $("startHero").onclick = openHero;
     $("startBook").onclick = openBook;
     $("begin").onclick = () => play(false);

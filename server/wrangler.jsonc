@@ -1,0 +1,22 @@
+{
+  // Room server for Peakoria. Deploy from this folder with: npx wrangler deploy
+  "name": "peakoria-rooms",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "peakoria-rooms.shworks.app", "custom_domain": true }
+  ],
+  "vars": {
+    "ALLOWED_ORIGINS": "https://peakoria.shworks.app,http://localhost:4173,http://localhost:5173"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOM", "class_name": "HikingRoom" },
+      { "name": "LOBBY", "class_name": "Lobby" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["HikingRoom", "Lobby"] }
+  ]
+}

@@ -1,253 +1,259 @@
-import { validScore } from "./scoring.js";
 import { acceptEvent, validEvent } from "./events.js";
-import { validTitle } from "./book.js";
-import { validHero, validSex } from "./heroes.js";
-import { validStance } from "./poses.js";
-import { SUMMIT } from "./world.js";
-export const CAPACITY = 8;
-const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-export const makeCode = () =>
-  Array.from(
-    crypto.getRandomValues(new Uint8Array(12)),
-    (n) => alphabet[n % 32],
-  ).join("");
-export const cleanCode = (s) => s.toUpperCase().replace(/[-\s]/g, "");
-export const validCode = (s) =>
-  s.length === 12 && [...s].every((ch) => alphabet.includes(ch));
-export const displayCode = (s) => s.match(/.{1,4}/g)?.join("-") || "";
-export const cleanName = (s) =>
-  typeof s === "string"
-    ? Array.from(s.replace(/[\p{C}<>]/gu, "").trim())
-        .slice(0, 12)
-        .join("")
-    : "";
-export function validPose(p) {
-  return (
-    !!p &&
-    typeof p === "object" &&
-    typeof p.name === "string" &&
-    p.name.length <= 24 &&
-    !!cleanName(p.name) &&
-    [p.x, p.z, p.a, p.j].every(Number.isFinite) &&
-    Math.abs(p.x) < 48 &&
-    p.z >= SUMMIT - 8 &&
-    p.z <= 175 &&
-    Math.abs(p.a) <= 3.15 &&
-    p.j >= 0 &&
-    p.j < 2 &&
-    [0, 1, 2].includes(p.gait) &&
-    Number.isInteger(p.color) &&
-    p.color >= 0 &&
-    p.color < 5 &&
-    typeof p.win === "boolean" &&
-    (p.score === undefined || validScore(p.score)) &&
-    validTitle(p.title) &&
-    validHero(p.hero) &&
-    validSex(p.sex) &&
-    validStance(p.stance) &&
-    (p.time === undefined ||
-      (Number.isFinite(p.time) && p.time >= 0 && p.time < 1e6)) &&
-    Number.isSafeInteger(p.seq) &&
-    p.seq >= 0 &&
-    (p.action === undefined ||
-      p.action === null ||
-      (["eat", "drink"].includes(p.action.type) &&
-        Number.isFinite(p.action.progress) &&
-        p.action.progress >= 0 &&
-        p.action.progress <= 1)) &&
-    Number.isSafeInteger(p.wave)
-  );
+import { CAPACITY, validCode, cleanName, validPose } from "./protocol.js";
+export * from "./protocol.js";
+
+// Every message passes through this server, so hikers never connect to each other.
+export const ROOMS_URL =
+  import.meta.env?.VITE_ROOMS_URL || "https://peakoria-rooms.shworks.app";
+export const reasons = {
+  missing: "找不到這個房間，可能已經關閉。可以自己開一間。",
+  full: "房間已滿，請換一間。",
+  banned: "你已被房主移出這個房間。",
+  kicked: "你已被房主移出房間。",
+  replaced: "這個房間已在另一個視窗開啟。",
+  outdated: "遊戲已更新，請重新整理網頁再加入。",
+  offline: "連不上多人伺服器，請稍後再試。單人登山不受影響。",
+};
+// Public rooms for the entrance. Resolves to null when the server is out of reach.
+export async function listRooms(get = fetch) {
+  try {
+    const res = await get(ROOMS_URL + "/rooms", {
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) return null;
+    const { rooms } = await res.json();
+    if (!Array.isArray(rooms)) return null;
+    return rooms
+      .filter(
+        (r) =>
+          typeof r?.code === "string" &&
+          validCode(r.code) &&
+          Number.isInteger(r.count) &&
+          r.count > 0,
+      )
+      .map((r) => ({
+        code: r.code,
+        host: cleanName(r.host) || "山友",
+        count: Math.min(CAPACITY, r.count),
+        stage: Number.isInteger(r.stage) ? r.stage : 0,
+      }));
+  } catch {
+    return null;
+  }
 }
+// One secret per tab. It lets the server recognise a returning hiker, or a kicked one.
+function token() {
+  try {
+    const kept = sessionStorage.getItem("peakoria-seat");
+    if (/^[0-9a-f]{32}$/.test(kept)) return kept;
+  } catch {}
+  const fresh = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+    n.toString(16).padStart(2, "0"),
+  ).join("");
+  try {
+    sessionStorage.setItem("peakoria-seat", fresh);
+  } catch {}
+  return fresh;
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
 export class Party {
-  constructor({ read, arrive, depart, status }) {
-    Object.assign(this, { read, arrive, depart, status });
+  constructor({ read, arrive, depart, status, room, lost, open }) {
+    Object.assign(this, { read, arrive, depart, status, room, lost });
+    this.open = open ?? ((url) => new WebSocket(url));
     this.peers = new Map();
     this.code = "";
     this.version = 0;
+    this.isPublic = false;
+    this.host = "";
   }
-  async join(code, config = {}) {
+  get hosting() {
+    return !!this.id && this.id === this.host;
+  }
+  async join(code, { create = false, isPublic = false } = {}) {
     if (!validCode(code)) throw Error("房號格式錯誤");
     this.leave();
     const version = ++this.version;
     this.code = code;
     this.seq = 0;
     this.wave = 0;
+    this.tries = 0;
+    this.isPublic = isPublic;
+    this.token = token();
     this.status("連線中…");
     try {
-      const { joinRoom, getRelaySockets } = await import("@trystero-p2p/nostr");
-      if (version !== this.version) return;
-      const room = (this.room = joinRoom(
-        {
-          appId: "shcopy/peakoria-v3",
-          identity: "none",
-          password: code,
-          maxUsers: CAPACITY,
-          maxReceiveBytes: 4096,
-          ...config,
-        },
-        code,
-      ));
-      const action = room.makeAction("hiker");
+      await this.connect(version, create);
+    } catch (e) {
+      if (version === this.version) this.leave();
+      throw e;
+    }
+  }
+  connect(version, create) {
+    return new Promise((resolve, reject) => {
       const live = () => version === this.version;
-      const events = room.makeAction("forest");
+      const ws = this.open(
+        ROOMS_URL.replace(/^http/, "ws") + "/room/" + this.code,
+      );
+      this.ws = ws;
       const seen = new Map();
-      let eventSeq = 0;
-      const receiveEvent = (e, id) => {
-        const member = this.peers.get(id);
-        if (live() && member && acceptEvent(seen, id, e, performance.now()))
-          this.onEvent?.(e, id, member);
-      };
-      events.onMessage((e, { peerId }) => receiveEvent(e, peerId));
-      this.publish = (event) => {
-        const packet = { ...event, seq: ++eventSeq };
-        if (!live() || !this.id || !this.peers.size || !validEvent(packet))
-          return false;
-        const members = [...this.peers.keys()];
-        const peers = room.getPeers();
-        const target = members.filter((id) => Object.hasOwn(peers, id));
-        this.local?.postMessage({ id: this.id, event: packet, members });
-        if (target.length) events.send(packet, { target }).catch(() => {});
-        return !!this.local || target.length > 0;
-      };
-      const report = () => {
-        if (!live()) return;
-        let n = this.peers.size;
-        const connected = Object.values(getRelaySockets()).some(
-          (s) => s?.readyState === 1,
-        );
-        if (connected && this.problem === "中繼站連不上，請檢查網路")
-          this.problem = "";
-        this.status(
-          n
-            ? "已連線 · " + (n + 1) + "/" + CAPACITY
-            : this.problem || (connected ? "等待隊友加入" : "正在尋找中繼站…"),
-        );
-      };
-      room.onError((e) => {
-        if (!live()) return;
-        if (e.code === "room-full") this.problem = "房間已滿，請換房";
-        if (e.code === "peer-connect-failed" && !this.problem)
-          this.problem = "無法直連，請換網路再試";
-        report();
-      });
+      let welcome = false,
+        ended = "";
+      const raw = (data) =>
+        ws.readyState === 1 && ws.send(JSON.stringify(data));
+      const timeout = setTimeout(() => ws.close(), 9000);
+      const pose = () => ({ ...this.read(), seq: ++this.seq, wave: this.wave });
       const remove = (id) => {
-        if (live() && this.peers.delete(id)) {
+        if (this.peers.delete(id)) {
           seen.delete(id);
           this.depart(id);
-          report();
         }
       };
-      const receive = (p, id) => {
-        if (!live() || id === this.id || !validPose(p)) return;
+      const report = () =>
+        this.status(
+          this.peers.size
+            ? "已連線 · " + (this.peers.size + 1) + "/" + CAPACITY
+            : "等待山友加入",
+        );
+      const receive = (id, p) => {
+        if (id === this.id || !validPose(p)) return;
         const last = this.peers.get(id);
         if (last && last.seq >= p.seq) return;
-        if (!last && this.peers.size >= CAPACITY - 1) {
-          this.local?.postMessage({ id: this.id, full: id });
+        if (!last && this.peers.size >= CAPACITY - 1) return;
+        const next = { ...p, name: cleanName(p.name) };
+        this.peers.set(id, next);
+        this.arrive(id, next, !!last && last.wave !== next.wave);
+        if (!last) report();
+      };
+      const rules = (m) => {
+        this.host = m.host;
+        this.isPublic = m.isPublic === true;
+        this.room?.();
+      };
+      ws.onopen = () => {
+        if (!live()) return ws.close();
+        raw({
+          t: "hello",
+          v: 1,
+          token: this.token,
+          create,
+          isPublic: this.isPublic,
+          pose: pose(),
+        });
+      };
+      ws.onmessage = ({ data }) => {
+        if (!live()) return;
+        let m;
+        try {
+          m = JSON.parse(data);
+        } catch {
           return;
         }
-        const pose = { ...p, name: cleanName(p.name), seen: Date.now() };
-        this.peers.set(id, pose);
-        this.arrive(id, pose, !!last && last.wave !== pose.wave);
-        if (!last) {
-          this.problem = "";
+        if (m.t === "welcome") {
+          welcome = true;
+          clearTimeout(timeout);
+          this.tries = 0;
+          this.id = m.id;
+          this.start(raw, pose, live);
+          rules(m);
+          for (const [id, p] of m.members ?? []) receive(id, p);
           report();
-        }
+          resolve();
+        } else if (m.t === "end") ended = m.why;
+        else if (!welcome) return;
+        else if (m.t === "pose") receive(m.id, m.p);
+        else if (m.t === "event") {
+          const member = this.peers.get(m.id);
+          if (member && acceptEvent(seen, m.id, m.e, performance.now()))
+            this.onEvent?.(m.e, m.id, member);
+        } else if (m.t === "leave") {
+          remove(m.id);
+          report();
+        } else if (m.t === "room") rules(m);
       };
-      action.onMessage((p, { peerId }) => receive(p, peerId));
-      room.onPeerLeave(({ peerId }) => remove(peerId));
-      await room.ready;
-      if (!live()) return;
-      const me = await room.getSelf();
-      if (!live()) return;
-      this.id = me.peerId;
-      // Local tabs use the same peer ID as the direct data channel.
-      if (typeof window !== "undefined" && "BroadcastChannel" in window) {
-        const channel = (this.local = new BroadcastChannel(
-          "peakoria-v3-" + code,
-        ));
-        channel.onmessage = ({ data }) => {
-          if (!data?.id) return;
-          if (data.full === this.id && !this.peers.has(data.id)) {
-            this.problem = "房間已滿，請換房";
-            report();
-            return;
-          }
-          if (data.full) return;
-          if (data.bye) remove(data.id);
-          else if (!data.members || data.members.includes(this.id)) {
-            if (data.event) receiveEvent(data.event, data.id);
-            else receive(data.pose, data.id);
-          }
-        };
-      }
-      const send = () => {
-        if (!live()) return;
-        let pose = { ...this.read(), seq: ++this.seq, wave: this.wave };
-        if (!validPose(pose)) return;
-        this.local?.postMessage({
-          id: this.id,
-          pose,
-          members:
-            this.peers.size === CAPACITY - 1 ? [...this.peers.keys()] : null,
-        });
-        if (Object.keys(room.getPeers()).length && !this.sending) {
-          this.sending = true;
-          action
-            .send(pose)
-            .catch(() => {})
-            .finally(() => {
-              if (live()) this.sending = false;
-            });
-        }
+      ws.onclose = () => {
+        clearTimeout(timeout);
+        if (!live()) return reject(Error("closed"));
+        this.stop();
+        if (!welcome && !this.again)
+          return reject(Error(reasons[ended] ?? reasons.offline));
+        reject(Error("closed"));
+        for (const id of [...this.peers.keys()]) remove(id);
+        if (ended) return this.finish(reasons[ended] ?? reasons.offline);
+        // The line dropped. Keep the hike going and try to get back in.
+        if (++this.tries > 6) return this.finish(reasons.offline);
+        this.status("連線中斷，重新連線中…");
+        this.again = setTimeout(
+          () => this.connect(version, true).catch(() => {}),
+          Math.min(8000, 700 * 2 ** (this.tries - 1)),
+        );
       };
-      this.send = send;
-      room.onPeerJoin(send);
-      this.tx = setInterval(send, 100);
-      this.check = setInterval(() => {
-        for (const [id, p] of this.peers)
-          if (Date.now() - p.seen > 15000) remove(id);
-        report();
-      }, 1500);
-      this.timeout = setTimeout(() => {
-        if (
-          live() &&
-          !this.peers.size &&
-          !Object.values(getRelaySockets()).some((s) => s?.readyState === 1)
-        ) {
-          this.status("中繼站連不上，請檢查網路");
-          this.problem = "中繼站連不上，請檢查網路";
-        }
-      }, 14000);
-      send();
-      report();
-    } catch (e) {
-      if (version === this.version) {
-        this.leave();
-        throw e;
-      }
-    }
+    });
+  }
+  // Positions go out ten times a second while moving, and rarely when standing.
+  start(raw, pose, live) {
+    this.stop();
+    let eventSeq = Date.now(),
+      last = null,
+      at = 0;
+    const send = (force) => {
+      if (!live()) return;
+      const p = pose(),
+        { seq, ...rest } = p,
+        now = Date.now();
+      if (!validPose(p)) return;
+      if (!force && same(rest, last) && now - at < 2000) return;
+      last = rest;
+      at = now;
+      raw({ t: "pose", p });
+    };
+    this.send = () => send(true);
+    this.raw = raw;
+    this.publish = (event) => {
+      const e = { ...event, seq: ++eventSeq };
+      if (!live() || !this.id || !this.peers.size || !validEvent(e))
+        return false;
+      raw({ t: "event", e });
+      return true;
+    };
+    this.tx = setInterval(send, 100);
+    this.again = null;
+  }
+  stop() {
+    clearInterval(this.tx);
+    this.send = this.publish = this.raw = null;
+  }
+  finish(message) {
+    this.leave();
+    this.lost?.(message);
   }
   signal() {
     this.wave++;
     this.send?.();
   }
+  setPublic(on) {
+    if (this.hosting) this.raw?.({ t: "public", on });
+  }
+  kick(id) {
+    if (this.hosting) this.raw?.({ t: "kick", id });
+  }
+  // Both sides stop seeing and hearing each other.
+  block(id) {
+    this.raw?.({ t: "block", id });
+  }
   leave() {
     ++this.version;
-    clearInterval(this.tx);
-    clearInterval(this.check);
-    clearTimeout(this.timeout);
-    this.local?.postMessage({ id: this.id, bye: true });
-    this.local?.close();
-    this.local = null;
-    this.room?.leave().catch(() => {});
-    this.room = null;
-    this.id = "";
-    this.code = "";
-    this.sending = false;
-    this.send = null;
-    this.publish = null;
+    this.stop();
+    clearTimeout(this.again);
+    this.again = null;
+    const ws = this.ws;
+    this.ws = null;
+    if (ws) {
+      ws.onmessage = null;
+      ws.close(1000, "bye");
+    }
+    this.id = this.code = this.host = "";
+    this.isPublic = false;
     this.onReset?.();
-    this.problem = "";
     for (const id of this.peers.keys()) this.depart(id);
     this.peers.clear();
   }

@@ -185,9 +185,7 @@ export function cleanBook(raw) {
   if (a && reached(a, d)) d.title = a.id;
   return d;
 }
-// Newer clients may send IDs that this version does not know yet.
-export const validTitle = (v) =>
-  v === undefined || (Number.isInteger(v) && v >= 0 && v < 64);
+export { validTitle } from "./protocol.js";
 export const titleName = (i) => achievements[i]?.name ?? "";
 export const clock = (sec) => {
   const s = Math.round(sec);

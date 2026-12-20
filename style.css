@@ -1957,3 +1957,90 @@ body:has(#roomstrip:not([hidden])) .map {
     top: 56px;
   }
 }
+
+#publicRooms {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+  max-height: 250px;
+  overflow: auto;
+}
+#publicRooms p {
+  margin: 0;
+  padding: 12px;
+  font-size: 13px;
+  background: #0b241f99;
+  border-radius: 10px;
+}
+#publicRooms button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 7px 13px;
+  text-align: left;
+}
+#publicRooms span {
+  display: grid;
+  min-width: 0;
+  font-size: 14px;
+}
+#publicRooms b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#publicRooms small {
+  font-size: 12px;
+  color: #b5d1c0;
+}
+#publicRooms em {
+  flex: none;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffda8d;
+  font-variant-numeric: tabular-nums;
+}
+#publicRooms button:disabled {
+  opacity: 0.5;
+}
+#teamForm #openNote {
+  margin: 0 0 10px;
+  text-align: left;
+}
+#visibility p {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+#members div:has(.memberActions) {
+  flex-wrap: wrap;
+}
+#members .memberActions {
+  flex: 1 0 100%;
+  justify-content: flex-end;
+  padding: 0;
+  background: none;
+}
+.memberActions button {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 12px;
+}
+#openRooms {
+  color: #ffdc92;
+}
+
+#looks {
+  margin: 14px 0 4px;
+  padding: 11px 13px;
+  background: #0b241f66;
+  border-radius: 12px;
+  text-align: left;
+  font-size: 14px;
+}
+#looks summary {
+  cursor: pointer;
+  min-height: 24px;
+}

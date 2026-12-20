@@ -23,7 +23,7 @@ const chat = $("chatPanel"),
   log = $("messages"),
   aim = $("aim");
 const SHOT_RANGE = 20;
-const chatTip = "只限同房山友 · 離房清空，最多 50 則";
+const chatTip = "只限同房山友 · 離房清空，請勿透露個資";
 export function createForest({
   scene,
   team,

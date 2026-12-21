@@ -252,6 +252,58 @@ export const MOUNTAINS = [
     },
     pen: ["無尾熊"],
   },
+  {
+    key: "tri",
+    name: "鐵人三項賽",
+    line: "湖泊公路線",
+    route: 5,
+    race: true,
+    start: 160,
+    summit: -2290,
+    pathX: (z) =>
+      Math.sin((160 - z) * 0.009) * 22 + Math.sin((160 - z) * 0.031) * 6,
+    // One long green valley: a lake, a road along the river, a trail to the finish.
+    edges: { bridge: -2350 },
+    slope: 0.012,
+    // Race day: no fog or storms, only sun, heat or a tailwind.
+    weather: { forest: ["clear", "tail", "hot", "clear"] },
+    // Where each leg ends, from the start line down the course.
+    legs: { swim: -88, t1: -100, bike: -1400, t2: -1410 },
+    stages: [
+      ["起跑沙灘", 160, "游向第一轉換區", "跟著橘色浮球游，按跑步可以衝刺。"],
+      ["湖泊游泳", 148, "游到對岸上岸", "游泳很耗體力，別一直衝刺。"],
+      ["第一轉換區", -88, "換裝騎上單車", "連按 E 可以換得更快。"],
+      ["公路自行車", -100, "沿河騎向第二轉換區", "補水站經過就能拿水。"],
+      ["第二轉換區", -1400, "放好單車開始路跑", "連按 E 可以換得更快。"],
+      ["路跑", -1410, "衝向終點拱門", "最後一段，體力留給衝刺。"],
+      ["終點", -2290, "完賽！", "穿過終點拱門就完成比賽。"],
+    ],
+    camps: [],
+    bridges: [
+      [-620, -640],
+      [-2330, -2340],
+    ],
+    ice: [],
+    tasks: [],
+    fork: {
+      none: true,
+      from: -2400,
+      to: -2450,
+      side: 1,
+      main: "",
+      branch: "",
+      mainNote: "",
+      branchNote: "",
+    },
+    badges: [],
+    rivals: [],
+    vents: [],
+    habitat: {},
+    hazards: { forest: "" },
+    pen: [],
+    gate: 120,
+    top: 160,
+  },
 ];
 
 const PICK = "peakoria-mountain";
@@ -407,6 +459,7 @@ export const PEN_SPOT = { z: START - 34, side: 10 };
 const turn = {};
 export const encounters = [
   ...Array.from({ length: HERD }, (_, i) => {
+    if (MOUNTAIN.race) return null;
     if (i < 2) {
       const z = [155.5, 156.95][i];
       taken.push({ z, gap: 2.4 });
@@ -432,44 +485,46 @@ export const rivalSpots = MOUNTAIN.rivals.map((z) => settle(z, 1.2));
 // the ice, insects under fallen logs, frogs in forest ponds.
 export const FOREST_END = Math.max(...Object.values(edges));
 const woods = (f) => START - 25 - (START - 25 - FOREST_END - 20) * f;
-export const forageSpots = [
-  {
-    kind: "fish",
-    z: bridges[0][0] + 3,
-    side: -3.8,
-    place: "瀑布水潭",
-  },
-  ...iceSheets.map(([, end]) => ({
-    kind: "fish",
-    z: settle(end - 5, 1.6) ?? end - 5,
-    side: 3.6,
-    place: "冰洞",
-  })),
-  ...[0.18, 0.47, 0.78].map((f) => ({
-    kind: "bugs",
-    z: settle(woods(f), 1.8),
-    side: 3.4,
-    place: "倒木",
-  })),
-  ...[0.08, 0.33, 0.62].map((f) => ({
-    kind: "frogs",
-    z: settle(woods(f), 2),
-    side: -3.6,
-    place: "小水塘",
-  })),
-]
-  .filter((f) => f.z !== null)
-  .map((f, id) => ({ id, ...f }));
+export const forageSpots = MOUNTAIN.race
+  ? []
+  : [
+      {
+        kind: "fish",
+        z: bridges[0][0] + 3,
+        side: -3.8,
+        place: "瀑布水潭",
+      },
+      ...iceSheets.map(([, end]) => ({
+        kind: "fish",
+        z: settle(end - 5, 1.6) ?? end - 5,
+        side: 3.6,
+        place: "冰洞",
+      })),
+      ...[0.18, 0.47, 0.78].map((f) => ({
+        kind: "bugs",
+        z: settle(woods(f), 1.8),
+        side: 3.4,
+        place: "倒木",
+      })),
+      ...[0.08, 0.33, 0.62].map((f) => ({
+        kind: "frogs",
+        z: settle(woods(f), 2),
+        side: -3.6,
+        place: "小水塘",
+      })),
+    ]
+      .filter((f) => f.z !== null)
+      .map((f, id) => ({ id, ...f }));
 // Other hikers on the trail: some need a hand, some pick a quarrel.
 const moods = ["cramp", "cutter", "thirst", "blocker", "sprain", "litter"];
-export const strangerSpots = [
-  0.06, 0.15, 0.25, 0.35, 0.45, 0.56, 0.67, 0.78, 0.89,
-].map((f, i) => ({
-  id: i,
-  kind: moods[i % moods.length],
-  z: settle(START - span * f, 2.2),
-  side: i % 2 ? -2.3 : 2.3,
-}));
+export const strangerSpots = MOUNTAIN.race
+  ? []
+  : [0.06, 0.15, 0.25, 0.35, 0.45, 0.56, 0.67, 0.78, 0.89].map((f, i) => ({
+      id: i,
+      kind: moods[i % moods.length],
+      z: settle(START - span * f, 2.2),
+      side: i % 2 ? -2.3 : 2.3,
+    }));
 
 // Vents: lone ones to walk around, and full rows that must be timed.
 export const vents = [];
@@ -491,8 +546,8 @@ const sides = {
 };
 export const hazardSpots = [];
 for (let z = 147, n = 0; z > SUMMIT + 12; z -= 16.5) {
-  const kinds = pattern[zoneAt(z)]?.split(" ");
-  if (!kinds || zoneAt(z - 9) !== zoneAt(z + 9)) continue;
+  const kinds = pattern[zoneAt(z)]?.split(" ").filter(Boolean);
+  if (!kinds?.length || zoneAt(z - 9) !== zoneAt(z + 9)) continue;
   const kind = kinds[n % kinds.length],
     r = sizes[kind],
     options = sides[kind] ?? sides.other;

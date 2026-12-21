@@ -1,4 +1,4 @@
-import { taskSpots } from "./route.js";
+import { taskSpots, MOUNTAIN } from "./route.js";
 export const SUPPLIES = {
   drink: {
     item: "bottles",
@@ -74,7 +74,10 @@ const quests = [
     goal: "看準指針進入綠區時按互動。",
   },
 ];
-export const stops = quests.map((q, i) => ({ ...q, ...taskSpots[i] }));
+// The triathlon has no patrol tasks.
+export const stops = MOUNTAIN.race
+  ? []
+  : quests.map((q, i) => ({ ...q, ...taskSpots[i] }));
 export const completed = (s) => [0, 1, 2, 2, 3, 4, 5, 6, 7][s.task];
 export const QUESTS = 7;
 export const align = (t) => 0.5 + 0.5 * Math.sin(t * 2.35);

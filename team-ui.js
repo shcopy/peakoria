@@ -12,6 +12,7 @@ import {
   reasons,
 } from "./online.js";
 import { stages, MOUNTAINS, MOUNTAIN, chooseMountain } from "./world.js";
+import { legAt } from "./race.js";
 import { hiker, colors } from "./hiker.js";
 import { heroPicker } from "./hero-ui.js";
 import { sexMark } from "./heroes.js";
@@ -404,7 +405,7 @@ export function createTeam({
         ? '<button class="plain" id="resumeSaved">繼續上次旅程</button>'
         : "") +
       '<div class="startLinks">' +
-      (reached() > 0
+      (reached() > 0 && !MOUNTAIN.race
         ? '<button class="plain" id="pickStage">選擇起點</button>'
         : "") +
       '<button class="plain" id="startHero">選擇角色</button><button class="plain" id="startBook">登山手冊</button></div><button class="plain" id="openRooms" hidden></button>';
@@ -470,6 +471,16 @@ export function createTeam({
         m.action,
         p.cargo === true,
       );
+      // In the triathlon, teammates swim, cycle or run like the hiker does.
+      if (MOUNTAIN.race) {
+        const leg = legAt(m.z, MOUNTAIN.legs);
+        m.model.userData.leg(
+          leg === "swim" ? "swim" : leg === "bike" ? "bike" : "run",
+          dt,
+          p.gait ? 6 : 0,
+        );
+        if (leg === "swim") m.model.position.y = height(m.x, m.z) + 1.25;
+      }
       if (p.stance && !m.action) m.model.userData.strike(p.stance, now / 1000);
       head.copy(m.model.position);
       head.y += 2.25;

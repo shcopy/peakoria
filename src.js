@@ -54,6 +54,8 @@ import {
 } from "./world.js";
 import { createForest } from "./forest.js";
 import { createSocial } from "./social-ui.js";
+import { createRace, clockText } from "./race-ui.js";
+import { lakeDepth } from "./race.js";
 import { scarcest, WILD_NAMES } from "./social.js";
 import {
   SUPPLIES,
@@ -137,9 +139,19 @@ sun.shadow.camera.bottom = -32;
 sun.shadow.camera.far = 240;
 sun.shadow.bias = -0.0003;
 scene.add(sun, sun.target);
+const SLOPE = MOUNTAIN.slope ?? 0.19,
+  RACE = !!MOUNTAIN.race;
 const base = (z) =>
-  Math.max(0, (160 - z) * 0.19) + 2 * Math.sin((160 - z) * 0.033);
+  Math.max(0, (160 - z) * SLOPE) +
+  (RACE ? 0.6 : 2) * Math.sin((160 - z) * 0.033);
 function height(x, z) {
+  if (RACE) {
+    const lake = lakeDepth(x, z, pathX(z), MOUNTAIN.legs, START);
+    if (lake) return dry(x, z) - lake;
+  }
+  return dry(x, z);
+}
+function dry(x, z) {
   let d = trackGap(x, z);
   const hills =
     Math.sin(x * 0.072 + z * 0.026) * 6 +
@@ -292,7 +304,8 @@ function ribbon(centre, z0, z1) {
 }
 ribbon(pathX, 180, 180 - ROUTE_STEPS * 0.5);
 // The side track sits a touch higher where it meets the trail, so the two never flicker.
-ribbon((z) => branchX(z), FORK.from - 4, FORK.to + 4).position.y = 0.012;
+if (!FORK.none)
+  ribbon((z) => branchX(z), FORK.from - 4, FORK.to + 4).position.y = 0.012;
 const tmp = new THREE.Object3D();
 function instances(geo, material, data) {
   const im = new THREE.InstancedMesh(geo, material, data.length);
@@ -596,7 +609,7 @@ const pool = mesh(
 );
 pool.scale.z = 0.65;
 // The rescue station: a fenced paddock beside the trailhead for animals far from home.
-{
+if (PEN.length) {
   const zc = PEN_SPOT.z,
     x0 = pathX(zc) + PEN_SPOT.side - 2,
     x1 = x0 + 8.5,
@@ -716,11 +729,12 @@ function forkPost(z, lines) {
     board.rotation.y = (i ? 1 : -1) * FORK.side * 0.25;
   });
 }
-forkPost(FORK.from + 3, [
-  otherSide + "：" + FORK.main,
-  forkSide + "：" + FORK.branch,
-]);
-const forkSpots = forkStops.map(({ kind, x, z }) => {
+if (!FORK.none)
+  forkPost(FORK.from + 3, [
+    otherSide + "：" + FORK.main,
+    forkSide + "：" + FORK.branch,
+  ]);
+const forkSpots = (FORK.none ? [] : forkStops).map(({ kind, x, z }) => {
   const y = height(x, z);
   if (kind === "spring") {
     // A stone basin fed by a bamboo spout.
@@ -799,10 +813,11 @@ const forkSpots = forkStops.map(({ kind, x, z }) => {
   return { kind, x, z };
 });
 // The sign at the far end shows where the two tracks meet again.
-forkPost(FORK.to - 3, [
-  "山徑會合點",
-  "繼續往" + stages.find((s) => s.z < FORK.to)?.name,
-]);
+if (!FORK.none)
+  forkPost(FORK.to - 3, [
+    "山徑會合點",
+    "繼續往" + stages.find((s) => s.z < FORK.to)?.name,
+  ]);
 const FORK_TEXT = {
   spring: ["E · 山泉取水", "裝滿山泉！水分補滿並多一瓶水"],
   lookout: ["E · 觀景台遠眺", "眼前一片雲海，心情大好！體力 +30"],
@@ -852,6 +867,7 @@ forkCard.onclick = (e) => {
 };
 // Shows the choice before the fork, and follows the hiker's own feet inside it.
 function forkStep() {
+  if (FORK.none) return;
   const ahead = state.z < FORK.from + 32 && state.z > FORK.from - 3;
   forkCard.hidden = !(playing && ahead && !state.forkPicked && !modal);
   if (forkAt(state.z) && Math.abs(forkOffset(state.z)) > 6)
@@ -1092,24 +1108,27 @@ const summitZ = SUMMIT,
   // The peak stays at about 2,186 m, however long the trail is.
   GATE = MOUNTAIN.gate ?? 320,
   climbScale = ((MOUNTAIN.top ?? 2186) - GATE) / summitY;
-solids.box(summitX, summitZ, 1.2, 1.2);
-solids.add(summitX + 2, summitZ, 0.08);
-mesh(
-  new THREE.CylinderGeometry(1.3, 1.7, 0.45, 8),
-  mat(0x9da9a1),
-  summitX,
-  summitY + 0.2,
-  summitZ,
-);
-mesh(
-  new THREE.ConeGeometry(0.7, 1.7, 4),
-  white,
-  summitX,
-  summitY + 1.2,
-  summitZ,
-);
-cube(0.1, 4, 0.1, darkWood, summitX + 2, summitY + 2, summitZ);
-cube(1.65, 1, 0.08, mat(0xe0ac55), summitX + 2.8, summitY + 3.4, summitZ);
+// The summit stone; the race has a finish arch instead.
+if (!RACE) {
+  solids.box(summitX, summitZ, 1.2, 1.2);
+  solids.add(summitX + 2, summitZ, 0.08);
+  mesh(
+    new THREE.CylinderGeometry(1.3, 1.7, 0.45, 8),
+    mat(0x9da9a1),
+    summitX,
+    summitY + 0.2,
+    summitZ,
+  );
+  mesh(
+    new THREE.ConeGeometry(0.7, 1.7, 4),
+    white,
+    summitX,
+    summitY + 1.2,
+    summitZ,
+  );
+  cube(0.1, 4, 0.1, darkWood, summitX + 2, summitY + 2, summitZ);
+  cube(1.65, 1, 0.08, mat(0xe0ac55), summitX + 2.8, summitY + 3.4, summitZ);
+}
 let look = { color: 0, hero: 0, sex: 2 };
 try {
   const kept = JSON.parse(localStorage.getItem("peakoria-look"));
@@ -1454,6 +1473,63 @@ const forest = createForest({
   solids,
   earn: (kind, target) => earn(state, kind, target),
 });
+// The triathlon: course, computer racers and the race panel.
+const race = RACE
+  ? createRace({
+      scene,
+      course: { start: START, finish: SUMMIT, legs: MOUNTAIN.legs },
+      height,
+      base,
+      pathX,
+      mesh,
+      mat,
+      cube,
+      solids,
+      label: forest.label,
+      mark: forest.mark,
+      state: () => state,
+      player: () => player,
+      team,
+      tell,
+      sound,
+      onFinish: finishRace,
+    })
+  : null;
+function finishRace({ time, rank, of, splits }) {
+  state.win = true;
+  state.stage = stages.length - 1;
+  state.time = time;
+  climb = {
+    ...book.summit({
+      elapsed: time,
+      party: team.party.peers.size > 0,
+      points: score(state.interactions),
+    }),
+    time,
+    race: { rank, of, splits },
+  };
+  book.log({
+    name: team.nickname(),
+    hero: look.hero,
+    sex: look.sex,
+    time,
+    score: score(state.interactions),
+    at: Date.now(),
+    own: true,
+    party: team.party.peers.size > 0,
+  });
+  sendResult({
+    name: team.nickname(),
+    hero: look.hero,
+    sex: look.sex,
+    time,
+    score: score(state.interactions),
+    route: ROUTE_ID,
+  }).then((ok) => ok && tell("🏆 成績已上傳雲端排行榜"));
+  stopAuto();
+  save();
+  show("win");
+}
 const social = createSocial({
   scene,
   height,
@@ -1602,6 +1678,38 @@ function show(kind) {
     $("openHero").onclick = () => show("hero");
     $("openBook").onclick = () => show("book");
   } else if (kind === "win") {
+    if (climb.race) {
+      const { rank, of, splits: sp } = climb.race;
+      c.innerHTML =
+        "<h2>🏁 完賽！第 " +
+        rank +
+        " / " +
+        of +
+        " 名</h2><p>總時間 " +
+        clock(climb.time) +
+        (climb.record
+          ? "<br><strong>★ 個人最快紀錄！</strong>"
+          : "<br>個人最快 " + clock(book.data.best)) +
+        "</p><div class='inventory'>" +
+        [
+          ["🏊 游泳", sp.swim],
+          ["🔄 T1", sp.t1],
+          ["🚴 自行車", sp.bike],
+          ["🔄 T2", sp.t2],
+          ["🏃 路跑", sp.run],
+        ]
+          .map(
+            ([k, v]) =>
+              "<div>" + k + "<br><strong>" + clockText(v) + "</strong></div>",
+          )
+          .join("") +
+        "</div>" +
+        '<button class="primary" id="closeModal">在終點休息</button><button class="secondary" id="restart">再比一場</button><button class="plain" id="openBook">登山手冊</button>';
+      $("closeModal").onclick = resume;
+      $("openBook").onclick = () => show("book");
+      $("restart").onclick = () => start(false);
+      return;
+    }
     c.innerHTML =
       "<h2>登頂" +
       MOUNTAIN.name +
@@ -1711,6 +1819,9 @@ function start(use, from = 0) {
   inspector.close();
   forest.reset(use ? saved : null);
   state.strangers = use ? (saved?.strangers ?? {}) : {};
+  state.marks = use ? (saved?.marks ?? {}) : {};
+  state.aid = use ? (saved?.aid ?? []) : [];
+  race?.reset();
   for (const k of ["fish", "bugs", "frogs"])
     state[k] = use ? (saved?.[k] ?? 0) : 0;
   state.forage = use ? (saved?.forage ?? {}) : {};
@@ -1869,6 +1980,7 @@ const campNear = () =>
     ({ z }) => Math.abs(state.z - z) < 9 && Math.abs(state.x - pathX(z)) < 12,
   );
 function doJump() {
+  if (race && race.mode() !== "run") return;
   if (playing && !action && jump <= 0.001 && state.st > 4) {
     jumpVel = 5.5;
     sound.cue("jump");
@@ -1949,6 +2061,7 @@ function restAt(camp) {
 }
 function interact() {
   if (!playing || action) return;
+  if (race?.hurry()) return;
   if (trail.near(state)) {
     stopAuto();
     taskMessage(tryTask(state, true, 0, true));
@@ -2391,7 +2504,7 @@ function drawMap() {
   }
   c.stroke();
   c.beginPath();
-  for (let z = FORK.from; z >= FORK.to; z -= 4) {
+  for (let z = FORK.from; !FORK.none && z >= FORK.to; z -= 4) {
     const x = px(branchX(z)),
       y = py(z);
     if (z === FORK.from) c.moveTo(x, y);
@@ -2448,6 +2561,7 @@ function hud() {
   $("bottles").textContent = state.bottles;
   $("meals").textContent = state.meals;
   const goal = stops[state.task];
+  $("quest").hidden = RACE;
   $("questCount").textContent = completed(state) + " / " + QUESTS;
   $("questName").textContent = goal ? goal.name : "✓ 山林守護者";
   $("questDetail").textContent = goal
@@ -2549,12 +2663,15 @@ function loop(now) {
       if (blockedFor > 0.35) dx = side * 1.2;
       // Let an eruption die down instead of walking into it.
       if (ventAhead(state.x, state.z, state.elapsed)) dx = dy = 0;
-      if (state.z <= summitZ + 2.4) {
+      if (!RACE && state.z <= summitZ + 2.4) {
         stopAuto();
         interact();
       }
     }
-    let mag = action || social.busy() || catching ? 0 : Math.hypot(dx, dy);
+    let mag =
+      action || social.busy() || catching || race?.blocked()
+        ? 0
+        : Math.hypot(dx, dy);
     const zone = zoneAt(state.z),
       air = weathers[weatherEvent],
       want = { x: 0, z: 0 };
@@ -2572,8 +2689,9 @@ function loop(now) {
         (keys.has("ShiftLeft") || keys.has("ShiftRight") || runToggle) &&
         state.st > 8 &&
         state.water > 4;
-      let speed = run ? 8.5 : 4.5;
-      if (state.st < 5 || state.water < 5) speed = 2;
+      const leg = race?.pace(run);
+      let speed = leg ? leg.speed : run ? 8.5 : 4.5;
+      if (state.st < 5 || state.water < 5) speed = leg ? leg.speed * 0.6 : 2;
       speed *= pace;
       dx /= Math.max(1, mag);
       dy /= Math.max(1, mag);
@@ -2587,7 +2705,11 @@ function loop(now) {
         Math.cos(goal - player.rotation.y),
       );
       player.rotation.y += diff * Math.min(1, dt * 13);
-      state.st = clamp(state.st - (run ? 4.2 : 0.22) * dt, 0, 100);
+      state.st = clamp(
+        state.st - (leg ? leg.drain : run ? 4.2 : 0.22) * dt,
+        0,
+        100,
+      );
       state.water = clamp(
         state.water - (run ? 0.5 : 0.14) * air.water * dt,
         0,
@@ -2683,6 +2805,7 @@ function loop(now) {
     if (state.filling) taskMessage(tryTask(state, trail.near(state), dt));
     state.best = Math.min(state.best, state.z);
     forkStep();
+    race?.step(dt);
     let next = stages.findLastIndex((s) => state.best <= s.z + 2);
     if (next > state.stage) {
       state.stage = next;
@@ -2724,6 +2847,7 @@ function loop(now) {
     }
   }
   let y = surfaceY(state.x, state.z);
+  if (race) y = race.body(y, state.z);
   player.position.set(state.x, y + jump, state.z);
   shadow.position.set(state.x, y + 0.11, state.z);
   gait = moving ? (run ? 2 : 1) : 0;
@@ -2739,6 +2863,7 @@ function loop(now) {
   const tired = clamp((60 - state.st) / 50, 0, 1);
   if (!action && !(photoMode.stance && !moving)) player.userData.tire(t, tired);
   catchStep(dt);
+  if (race) player.userData.leg(race.mode(), dt, Math.hypot(slide.x, slide.z));
   effort(dt, tired, zoneAt(state.z));
   const trip = (now - stumble) / 520;
   if (trip >= 0 && trip < 1 && !action) player.userData.flinch(trip);
@@ -2859,7 +2984,7 @@ function loop(now) {
         : "E · 營地休息"
       : nearCabin()
         ? "E · 山屋小賣部"
-        : Math.hypot(state.x - summitX, state.z - summitZ) < 7
+        : !RACE && Math.hypot(state.x - summitX, state.z - summitZ) < 7
           ? "E · 登頂紀念"
           : (FORK_TEXT[forkSpot()?.kind]?.[0] ??
             (forageNear()
@@ -2880,6 +3005,8 @@ function loop(now) {
         "%"
       : "E · " + stops[state.task].verb;
   if (action || social.busy() || catching) hint = "";
+  if (race?.hasChange()) hint = "E · 連按加快換裝";
+  if (RACE && nearCabin()) hint = "";
   $("timing").hidden = !(
     playing &&
     near &&
@@ -2905,6 +3032,7 @@ function loop(now) {
   team.frame(dt);
   forest.frame(now, dt);
   social.frame(now, dt);
+  race?.frame(now, dt);
   forageFrame();
   inspector.frame();
   showMedal(now);

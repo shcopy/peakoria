@@ -13,10 +13,13 @@ import {
 } from "./world.js";
 
 // Crystals along the snow field, shared with the tap-to-inspect list.
-export const crystals = Array.from({ length: 72 }, (_, i) => ({
-  z: edges.snow - 6 - i * 2.35,
-  side: (i % 2 ? 1 : -1) * (4.2 + (i % 5) * 1.3),
-}));
+export const crystals = Array.from(
+  { length: edges.snow === undefined ? 0 : 72 },
+  (_, i) => ({
+    z: edges.snow - 6 - i * 2.35,
+    side: (i % 2 ? 1 : -1) * (4.2 + (i % 5) * 1.3),
+  }),
+);
 
 // Scenery of the five upper stages. Groups are hidden when far away.
 export function createEnvirons(scene, pathX, height, cube, mat, solids) {
@@ -180,34 +183,39 @@ export function createEnvirons(scene, pathX, height, cube, mat, solids) {
       solids.add(x, z, 0.15);
       add(g, shard, gold, x, y + 1.8, z).scale.setScalar(0.24);
     }
-  const top = at(SUMMIT),
-    cx = pathX(SUMMIT),
-    cy = height(cx, SUMMIT);
-  for (let i = 0; i < 8; i++) {
-    const a = i * 0.785 + 0.39,
-      x = cx + Math.cos(a) * 7.5,
-      z = SUMMIT + Math.sin(a) * 7.5;
-    solids.add(x, z, 0.45);
-    add(
+  // The summit ring of columns, for the mountains only.
+  let ring = null,
+    star = null;
+  if (!MOUNTAIN.race) {
+    const top = at(SUMMIT),
+      cx = pathX(SUMMIT),
+      cy = height(cx, SUMMIT);
+    for (let i = 0; i < 8; i++) {
+      const a = i * 0.785 + 0.39,
+        x = cx + Math.cos(a) * 7.5,
+        z = SUMMIT + Math.sin(a) * 7.5;
+      solids.add(x, z, 0.45);
+      add(
+        top,
+        new T.CylinderGeometry(0.36, 0.44, 5, 8),
+        marble,
+        x,
+        height(x, z) + 2.4,
+        z,
+      );
+      cube(1.1, 0.3, 1.1, marble, x, height(x, z) + 5, z, top);
+    }
+    ring = add(
       top,
-      new T.CylinderGeometry(0.36, 0.44, 5, 8),
-      marble,
-      x,
-      height(x, z) + 2.4,
-      z,
+      new T.TorusGeometry(2.1, 0.1, 6, 28),
+      gold,
+      cx,
+      cy + 5.2,
+      SUMMIT,
     );
-    cube(1.1, 0.3, 1.1, marble, x, height(x, z) + 5, z, top);
+    star = add(top, shard, gold, cx, cy + 5.2, SUMMIT);
+    star.scale.set(0.55, 0.9, 0.55);
   }
-  const ring = add(
-    top,
-    new T.TorusGeometry(2.1, 0.1, 6, 28),
-    gold,
-    cx,
-    cy + 5.2,
-    SUMMIT,
-  );
-  const star = add(top, shard, gold, cx, cy + 5.2, SUMMIT);
-  star.scale.set(0.55, 0.9, 0.55);
 
   const dots = [];
   for (let i = 0; i < 700; i++) {
@@ -254,8 +262,8 @@ export function createEnvirons(scene, pathX, height, cube, mat, solids) {
         jet.scale.set(1, Math.max(0.05, k), 1);
         jet.position.y = y + 0.1 + 2 * k;
       }
-      ring.rotation.y = t * 0.6;
-      star.rotation.y = -t;
+      if (ring) ring.rotation.y = t * 0.6;
+      if (star) star.rotation.y = -t;
       stars.position.set(x, y, z);
       const want = zoneAt(z) === "star" ? 0.95 : 0;
       stars.material.opacity +=

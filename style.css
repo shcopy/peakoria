@@ -2064,7 +2064,7 @@ body:has(#roomstrip:not([hidden])) .map {
 }
 .peaks {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin: 6px 0 12px;
 }
@@ -2313,4 +2313,56 @@ body:has(#roomstrip:not([hidden])) .map {
   inset: 0 auto 0 0;
   background: linear-gradient(90deg, #f6c453, #7ed66b);
   border-radius: 99px;
+}
+
+#racePanel {
+  position: absolute;
+  left: 50%;
+  top: 58px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: #102a3ee8;
+  border: 1px solid #7cc7f0;
+  color: #eaf7ff;
+  font-size: 14px;
+  z-index: 15;
+  white-space: nowrap;
+}
+#racePanel .time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  font-size: 17px;
+}
+#racePanel .rank {
+  color: #ffd76a;
+  font-weight: 700;
+}
+#racePanel .note:empty {
+  display: none;
+}
+#raceBig {
+  position: absolute;
+  left: 50%;
+  top: 32%;
+  transform: translate(-50%, -50%);
+  font-size: 96px;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 4px 24px #000a;
+  z-index: 30;
+  pointer-events: none;
+}
+#raceBig[hidden] {
+  display: none;
+}
+#forestLabels .racer {
+  background: #12405ee0;
+  border-color: #7cc7f0;
+}
+body:has(.welcome:not(.hidden)) #racePanel {
+  display: none;
 }

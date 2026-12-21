@@ -509,6 +509,89 @@ export function hiker(color = 0, hero = 0, sex = 2) {
       left.arm.rotation.x = -0.7 * lean;
     }
   };
+  // A road bike under the hiker, shown only for the cycling leg.
+  const bike = new T.Group(),
+    frameMat = new T.MeshStandardMaterial({ color: 0xd8432f, roughness: 0.5 }),
+    tyre = new T.MeshStandardMaterial({ color: 0x222222, roughness: 0.9 }),
+    wheels = [];
+  for (const z of [-0.52, 0.52]) {
+    const w = new T.Mesh(new T.TorusGeometry(0.34, 0.035, 6, 20), tyre);
+    w.rotation.y = Math.PI / 2;
+    w.position.set(0, 0.36, z);
+    const spokes = new T.Mesh(
+      new T.CylinderGeometry(0.31, 0.31, 0.01, 8, 1, true),
+      new T.MeshStandardMaterial({ color: 0xbbbbbb, wireframe: true }),
+    );
+    spokes.rotation.z = Math.PI / 2;
+    w.add(spokes);
+    bike.add(w);
+    wheels.push(w);
+  }
+  const rail = (len, x, y, z, rx) => {
+    const m = new T.Mesh(
+      new T.CylinderGeometry(0.025, 0.025, len, 6),
+      frameMat,
+    );
+    m.position.set(x, y, z);
+    m.rotation.x = rx;
+    bike.add(m);
+  };
+  rail(0.95, 0, 0.62, 0, Math.PI / 2 - 0.15);
+  rail(0.6, 0, 0.62, 0.22, 0.35);
+  rail(0.55, 0, 0.62, -0.42, -0.25);
+  rail(0.45, 0, 0.45, 0.3, -0.9);
+  const seat = new T.Mesh(new T.BoxGeometry(0.1, 0.04, 0.22), tyre);
+  seat.position.set(0, 0.9, 0.24);
+  const bar = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.42, 6), tyre);
+  bar.rotation.z = Math.PI / 2;
+  bar.position.set(0, 0.92, -0.5);
+  bike.add(seat, bar);
+  bike.visible = false;
+  root.add(bike);
+  // Swimming, cycling or running; the walk cycle drives the pose.
+  root.userData.leg = (mode, dt, speed) => {
+    bike.visible = mode === "bike";
+    hip.rotation.x = 0;
+    if (mode === "swim") {
+      const p = phase * 0.7;
+      hip.rotation.x = -1.42;
+      hip.position.y = 0.32;
+      hip.position.z = 0;
+      torso.rotation.x = 0;
+      torso.rotation.y = Math.sin(p) * 0.25;
+      head.rotation.x = -0.9 + 0.15 * Math.sin(p * 2);
+      head.rotation.y = Math.sin(p) * 0.35;
+      for (const { arm, elbow, s } of arms) {
+        arm.rotation.set(-(p + (s > 0 ? Math.PI : 0)), 0, s * 0.15);
+        elbow.rotation.x = 0.3;
+      }
+      for (const [i, { thigh, shin, foot }] of legs.entries()) {
+        thigh.rotation.x = 0.25 * Math.sin(p * 3 + i * Math.PI);
+        shin.rotation.x = -0.15;
+        foot.rotation.x = 0.8;
+      }
+    } else if (mode === "bike") {
+      const p = phase * 0.8;
+      for (const w of wheels) w.rotation.x -= speed * dt * 3;
+      hip.position.y = 0.98;
+      hip.position.z = 0.22;
+      torso.rotation.x = -0.55;
+      torso.rotation.y = 0;
+      head.rotation.x = 0.35;
+      for (const [i, { thigh, shin, foot }] of legs.entries()) {
+        const a = p + i * Math.PI;
+        thigh.rotation.x = -1.15 + 0.45 * Math.sin(a);
+        shin.rotation.x = 1.25 + 0.5 * Math.sin(a + 0.8);
+        foot.rotation.x = 0.1;
+        thigh.rotation.z = 0;
+      }
+      for (const { arm, elbow, s } of arms) {
+        arm.rotation.set(-1.05, 0, s * 0.1);
+        elbow.rotation.x = 0.35;
+        if (elbow.userData.pole) elbow.userData.pole.visible = false;
+      }
+    } else hip.position.z = 0;
+  };
   // Tiredness from 0 (fresh) to 1 (spent): panting, hunched shoulders, heavy arms.
   root.userData.tire = (t, level) => {
     if (level <= 0) return;

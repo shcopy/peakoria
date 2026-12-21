@@ -67,12 +67,18 @@ export const away = (a, now = performance.now()) =>
   !!a.gone && now < a.gone.back + RETURN;
 export function createWildlife(scene, pathX, height) {
   const patches = [],
-    animals = encounters.map(([name, z], i) => {
-      const side = i === 0 || i % 2 ? -1 : 1,
+    animals = encounters.map(([name, z, penSide], i) => {
+      const pen = penSide !== undefined,
+        side = pen ? -1 : i === 0 || i % 2 ? -1 : 1,
         root = group(scene);
-      const x =
-        i === 0 ? pathX(z) - 2.28 : i === 1 ? -1.04 : pathX(z) + side * 1.95;
-      if (i !== 1) {
+      const x = pen
+        ? pathX(z) + penSide
+        : i === 0
+          ? pathX(z) - 2.28
+          : i === 1
+            ? -1.04
+            : pathX(z) + side * 1.95;
+      if (i !== 1 && !pen) {
         const pz = i === 0 ? 158.4 : z + 2,
           px = i === 0 ? -1.47 : pathX(pz) - side * 2.1;
         const bush = group(scene, px, height(px, pz) + 0.06, pz);
@@ -87,6 +93,7 @@ export function createWildlife(scene, pathX, height) {
       return {
         id: i,
         name,
+        pen,
         root,
         x,
         z,

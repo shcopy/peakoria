@@ -55,7 +55,9 @@ test("spawn has accessible fruit and wildlife, berries regrow and animals react 
   );
   const deer = wild.animals[0],
     patch = wild.patches[0];
-  assert.equal(new Set(wild.animals.map((a) => a.name)).size, 21);
+  // 21 that live on the trail, plus four in the rescue station.
+  assert.equal(new Set(wild.animals.map((a) => a.name)).size, 25);
+  assert.equal(wild.animals.filter((a) => a.pen).length, 4);
   assert.ok(distance(patch, player) <= 4 && distance(deer, player) < RANGE);
   patch.ready = 15000;
   deer.kind = "feed";
@@ -70,7 +72,7 @@ test("spawn has accessible fruit and wildlife, berries regrow and animals react 
   wild.frame(15000, player);
   assert.ok(Math.abs(deer.root.position.x - deer.x) < 0.3);
   assert.ok(patch.fruit.visible);
-  assert.ok(!wild.animals.at(-1).root.visible);
+  assert.ok(!wild.animals.filter((a) => !a.pen).at(-1).root.visible);
 });
 test("throw moves the free hand and a hit reaction resets on the next pose", () => {
   const m = hiker(0),
@@ -185,12 +187,12 @@ test("the received berry reaches the mouth before the hand lowers", () => {
 });
 
 import { zodiac } from "./events.js";
-import { favorites, makeFruit, juice, MEAT } from "./fruit.js";
+import { favorites, makeFruit, juice, MEAT, WILD_FOOD } from "./fruit.js";
 import { Box3 } from "three";
 test("every animal on the trail eats what it eats in the wild", () => {
   const names = new Set(encounters.map(([name]) => name));
   assert.equal(new Set(zodiac).size, 12);
-  assert.equal(names.size, 21);
+  assert.equal(names.size, 25);
   assert.ok(zodiac.every((n) => names.has(n)));
   // Each one either has a fruit or is a meat eater, never both.
   for (const n of names)
@@ -201,8 +203,9 @@ test("every animal on the trail eats what it eats in the wild", () => {
   assert.equal(favorites["猴子"], "香蕉");
   assert.equal(favorites["馬"], "蘋果");
   assert.equal(favorites["東方神龍"], "火龍果");
-  const fruitNames = new Set(Object.keys(juice));
+  const fruitNames = new Set(Object.keys(juice).filter((f) => !WILD_FOOD[f]));
   assert.equal(fruitNames.size, 21);
+  for (const f of Object.keys(WILD_FOOD)) assert.equal(makeFruit(f).name, f);
   for (const f of Object.values(favorites)) assert.ok(fruitNames.has(f), f);
   for (const fruit of fruitNames) {
     assert.ok(juice[fruit] !== undefined, fruit);

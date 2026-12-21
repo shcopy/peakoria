@@ -156,12 +156,112 @@ export const MOUNTAINS = [
       [-640, "row"],
     ],
   },
+  {
+    key: "kili",
+    name: "吉力馬札羅山",
+    line: "草原冰河線",
+    route: 4,
+    start: 160,
+    summit: -1240,
+    pathX: (z) =>
+      Math.sin((160 - z) * 0.019 + 0.6) * 18 -
+      Math.sin(0.6) * 18 +
+      Math.sin((160 - z) * 0.067) * 5,
+    // Rainforest down low, alpine desert in the middle, glacier on top.
+    edges: { lava: -470, snow: -900 },
+    savanna: 40,
+    lavaPools: false,
+    bareSnow: true,
+    gate: 1800,
+    top: 5895,
+    looks: {
+      lava: {
+        sky: 0xc9bca8,
+        light: 0.98,
+        tint: [1.25, 1.02, 0.86],
+        hsl: [30, 18, 52],
+      },
+    },
+    weather: { lava: ["clear", "wind", "fog", "hot"] },
+    hazards: { lava: "rock sand rock puddle" },
+    stages: [
+      [
+        "馬查美登山口",
+        160,
+        "穿越山腳草原",
+        "非洲最高峰，山腳是動物出沒的草原。",
+      ],
+      ["山腳草原", 70, "走進熱帶雨林", "獅子、長頸鹿和大象都住在這裡。"],
+      ["熱帶雨林", -30, "前往馬查美營地", "雨林潮濕，猴子在樹上跳來跳去。"],
+      ["馬查美營地", -150, "穿過石楠荒原", "前方岔路：雨林主步道或瀑布小徑。"],
+      ["石楠荒原", -270, "登上希拉高原", "樹越來越矮，換成大片石楠灌木。"],
+      ["希拉高原", -400, "爬上熔岩塔", "按 E 使用營地補給。"],
+      ["熔岩塔", -520, "走過巴蘭科峽谷", "高山荒漠，空氣稀薄，多注意體力。"],
+      ["巴蘭科峽谷", -640, "前往卡蘭加谷", "峽谷吊橋側風強，小心通過。"],
+      ["卡蘭加谷", -760, "抵達巴拉夫營地", "最後一段補給前的路。"],
+      ["巴拉夫營地", -880, "攻頂烏呼魯峰", "跨過冰河，半夜出發看日出。"],
+      [
+        "烏呼魯峰",
+        -1240,
+        "抵達山頂！",
+        "與三角點互動完成登頂，海拔 5,895 公尺。",
+      ],
+    ],
+    camps: [
+      [-150, "馬查美營地", 0x6fae6a],
+      [-400, "希拉營地", 0xe1a74d],
+      [-645, "巴蘭科營地", 0xd9694f],
+      [-880, "巴拉夫營地", 0x4f9fc4],
+    ],
+    bridges: [
+      [-100, -120],
+      [-660, -745],
+    ],
+    ice: [
+      [-950, -972],
+      [-1030, -1052],
+    ],
+    tasks: [
+      [104, 1],
+      [0, -1],
+      [-120, 1],
+      [-400, -1],
+      [-560, -1],
+      [-600, 1],
+      [-700, -1],
+      [-1150, 1],
+    ],
+    fork: {
+      from: -165,
+      to: -255,
+      side: -1,
+      main: "雨林主步道",
+      branch: "瀑布小徑",
+      mainNote: "路寬好走，有泥沼",
+      branchNote: "繞一點路，有山泉和觀景台",
+    },
+    badges: [136, 80, 10, -90, -200, -310, -440, -560, -700, -820, -980, -1150],
+    rivals: [120, -60, -300, -540, -780, -960, -1180],
+    vents: [],
+    // Who lives where on this mountain, overriding the shared habitats.
+    habitat: {
+      savanna: "獅子 長頸鹿 大象 陸龜 獅子 長頸鹿 大象",
+      forest: "猴子 野豬 青蛇 貓頭鷹 大象 老鼠 猴子",
+      lava: "老鼠 貓頭鷹",
+      snow: "",
+    },
+    pen: ["無尾熊"],
+  },
 ];
 
 const PICK = "peakoria-mountain";
 let picked = 0;
 try {
-  if (globalThis.localStorage?.getItem(PICK) === "south") picked = 1;
+  const key = globalThis.localStorage?.getItem(PICK);
+  picked = Math.max(
+    0,
+    MOUNTAINS.findIndex((m) => m.key === key),
+  );
 } catch {}
 export const MOUNTAIN = MOUNTAINS[picked];
 // Saves the choice; the page reloads so everything is rebuilt for that mountain.
@@ -259,7 +359,8 @@ for (const { z } of CAMPS) taken.push({ z, gap: 2 });
 const span = START - SUMMIT;
 
 // Who lives where, by the ground and the weather. The farm is the trailhead's
-// meadow; the two legends live only at the star temple.
+// meadow; the two legends live only at the star temple. A mountain can name
+// its own (Kilimanjaro's savanna and rainforest).
 const habitat = {
   farm: "馬 水牛 綿羊 公雞 老鼠",
   forest: "猴子 梅花鹿 赤腹松鼠 野豬 野兔 狐狸 青蛇 貓頭鷹 山犬 老虎 熊貓",
@@ -268,28 +369,97 @@ const habitat = {
   bridge: "綿羊 猴子 貓頭鷹",
   star: "貓頭鷹 東方神龍 獨角獸 狐狸",
 };
+const words = (v) => (v ? v.split(" ") : []);
 export const HABITATS = Object.fromEntries(
-  Object.entries(habitat).map(([k, v]) => [k, v.split(" ")]),
+  Object.entries({ ...habitat, ...MOUNTAIN.habitat }).map(([k, v]) => [
+    k,
+    words(v),
+  ]),
 );
-export const habitatAt = (z) => (z > START - 130 ? "farm" : zoneAt(z));
+// Animals rescued from far away, cared for in a pen by the trailhead.
+const RESCUED = "獅子 長頸鹿 大象 無尾熊";
+export const PEN = MOUNTAIN.pen ?? words(RESCUED);
+// Every animal on any of the mountains, for the handbook.
+export const ALL_WILD = [
+  ...new Set([
+    ...Object.values(habitat).flatMap(words),
+    ...MOUNTAINS.flatMap((m) => [
+      ...Object.values(m.habitat ?? {}).flatMap(words),
+      ...(m.pen ?? words(RESCUED)),
+    ]),
+  ]),
+];
+export const habitatAt = (z) =>
+  MOUNTAIN.savanna !== undefined
+    ? z > MOUNTAIN.savanna
+      ? "savanna"
+      : zoneAt(z)
+    : z > START - 130
+      ? "farm"
+      : zoneAt(z);
 const HERD = 44;
+const greeters =
+  MOUNTAIN.savanna !== undefined ? ["長頸鹿", "猴子"] : ["梅花鹿", "猴子"];
+// The rescue pen: right of the trail, a little way up from the start.
+export const PEN_SPOT = { z: START - 34, side: 10 };
 // The index is the target ID on the network, so all players need the same list.
+// Each entry is [name, z] or, for the pen, [name, z, metres from the trail].
 const turn = {};
-export const encounters = Array.from({ length: HERD }, (_, i) => {
-  if (i < 2) {
-    const z = [155.5, 156.95][i];
-    taken.push({ z, gap: 2.4 });
-    return [["梅花鹿", "猴子"][i], z];
-  }
-  const z = settle(140 - ((i - 2) * (span - 45)) / (HERD - 3), 2.4),
-    home = habitatAt(z),
-    list = HABITATS[home];
-  turn[home] = (turn[home] ?? -1) + 1;
-  return [list[turn[home] % list.length], z];
-});
+export const encounters = [
+  ...Array.from({ length: HERD }, (_, i) => {
+    if (i < 2) {
+      const z = [155.5, 156.95][i];
+      taken.push({ z, gap: 2.4 });
+      return [greeters[i], z];
+    }
+    const z = settle(140 - ((i - 2) * (span - 45)) / (HERD - 3), 2.4),
+      home = habitatAt(z),
+      list = HABITATS[home] ?? [];
+    if (!list.length || z === null) return null;
+    turn[home] = (turn[home] ?? -1) + 1;
+    return [list[turn[home] % list.length], z];
+  }),
+  ...PEN.map((name, i) => [
+    name,
+    PEN_SPOT.z + (i - (PEN.length - 1) / 2) * 4,
+    PEN_SPOT.side + (i % 2 ? 2.5 : 0),
+  ]),
+].filter(Boolean);
 
 export const badges = MOUNTAIN.badges.map((z) => settle(z, 1));
 export const rivalSpots = MOUNTAIN.rivals.map((z) => settle(z, 1.2));
+// Where meat eaters' food is found in the wild: fish in clear water and under
+// the ice, insects under fallen logs, frogs in forest ponds.
+export const FOREST_END = Math.max(...Object.values(edges));
+const woods = (f) => START - 25 - (START - 25 - FOREST_END - 20) * f;
+export const forageSpots = [
+  {
+    kind: "fish",
+    z: bridges[0][0] + 3,
+    side: -3.8,
+    place: "瀑布水潭",
+  },
+  ...iceSheets.map(([, end]) => ({
+    kind: "fish",
+    z: settle(end - 5, 1.6) ?? end - 5,
+    side: 3.6,
+    place: "冰洞",
+  })),
+  ...[0.18, 0.47, 0.78].map((f) => ({
+    kind: "bugs",
+    z: settle(woods(f), 1.8),
+    side: 3.4,
+    place: "倒木",
+  })),
+  ...[0.08, 0.33, 0.62].map((f) => ({
+    kind: "frogs",
+    z: settle(woods(f), 2),
+    side: -3.6,
+    place: "小水塘",
+  })),
+]
+  .filter((f) => f.z !== null)
+  .map((f, id) => ({ id, ...f }));
 // Other hikers on the trail: some need a hand, some pick a quarrel.
 const moods = ["cramp", "cutter", "thirst", "blocker", "sprain", "litter"];
 export const strangerSpots = [
@@ -311,6 +481,7 @@ const pattern = {
   forest: "puddle rock mud trap rock sand puddle trap mud rock sand",
   snow: "rock trap puddle rock",
   star: "trap rock sand rock",
+  ...MOUNTAIN.hazards,
 };
 const sizes = { rock: 0.6, trap: 0.8, puddle: 1.1, mud: 1.3, sand: 1.4 };
 const sides = {

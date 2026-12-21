@@ -1,5 +1,5 @@
 // Zone looks, weather and ground rules. No rendering here, so tests can run it.
-import { zoneAt, edges, onSheet, vents, pathX } from "./route.js";
+import { zoneAt, edges, onSheet, vents, pathX, MOUNTAIN } from "./route.js";
 export * from "./route.js";
 
 // tint multiplies the grass texture, so snow needs values far above one.
@@ -19,6 +19,7 @@ export const zones = {
     tint: [0.75, 0.6, 4.2],
     hsl: [236, 28, 34],
   },
+  ...MOUNTAIN.looks,
 };
 // Blend colours over a few metres to avoid a hard seam across the trail.
 export function tintAt(z, grass) {
@@ -97,6 +98,7 @@ const table = {
   lava: ["ash"],
   bridge: ["wind"],
   star: ["clear", "tail", "fog"],
+  ...MOUNTAIN.weather,
 };
 export const defaultWeather = (z) => table[zoneAt(z)].at(0);
 export const entryWeather = (z) =>

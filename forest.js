@@ -1,4 +1,12 @@
-import { favorites, makeFruit, MEAT, eatsFruit } from "./fruit.js";
+import {
+  favorites,
+  makeFruit,
+  MEAT,
+  PREY,
+  eatsFruit,
+  foodFor,
+  slotFor,
+} from "./fruit.js";
 import { createCanvasRenderer } from "./fallback.js";
 import { zodiac } from "./events.js";
 import { modelFor } from "./fauna.js";
@@ -105,7 +113,7 @@ export function createForest({
       favorite.className = "favorite";
       favorite.textContent = eatsFruit(name)
         ? "♥ " + favorites[name]
-        : "🍖 肉食：" + MEAT[name];
+        : "🍖 " + MEAT[name] + "（野外吃" + PREY[name] + "）";
       card.append(portraits.get(name), title, favorite, hint);
       grid.append(card);
     }
@@ -271,7 +279,17 @@ export function createForest({
       " / " +
       species.length +
       "  ›";
-    $("stash").textContent = "松果 " + s.cones + " · 水果 " + s.berries;
+    $("stash").textContent =
+      "松果 " +
+      s.cones +
+      " · 水果 " +
+      s.berries +
+      " · 魚 " +
+      (s.fish ?? 0) +
+      " · 蟲 " +
+      (s.bugs ?? 0) +
+      " · 蛙 " +
+      (s.frogs ?? 0);
     $("gather").textContent =
       dist > 4
         ? "走近果叢 · " + Math.ceil(dist) + " m"
@@ -285,28 +303,25 @@ export function createForest({
     const fruit = selected
       ? peer || rival
         ? "野莓"
-        : (favorites[selected.name] ?? "")
+        : foodFor(selected.name)
       : "水果";
     const needsUpdate =
       peer && party.peers.get(selected.id)?.score === undefined;
     for (const kind of ["toss", "feed"]) {
-      const verb =
-        kind === "feed" ? (fruit ? "餵" + fruit : "肉食・不吃水果") : "丟松果";
+      const verb = kind === "feed" ? "餵" + fruit : "丟松果";
       const title =
         verb +
-        (selected && !rival && (kind === "toss" || fruit)
-          ? " +" + pointsFor(kind, selected.target)
-          : "");
+        (selected && !rival ? " +" + pointsFor(kind, selected.target) : "");
       if ($(kind).textContent !== title) $(kind).textContent = title;
     }
     $("toss").disabled = !selected || rival || !s.cones || now < cooldown;
+    const meat = selected?.target === "animal" && !eatsFruit(selected.name);
     $("feed").disabled =
       !selected ||
       rival ||
-      !s.berries ||
+      !(meat ? s[slotFor(selected.name)] : s.berries) ||
       now < cooldown ||
-      needsUpdate ||
-      (selected.target === "animal" && !eatsFruit(selected.name));
+      needsUpdate;
     $("smash").disabled = !selected || !s.berries || now < cooldown;
     const runners = battle.contenders();
     $("scatter").disabled =
@@ -365,7 +380,7 @@ export function createForest({
       return false;
     const item =
       event.kind === "feed"
-        ? makeFruit(animal ? favorites[animal.name] : "野莓")
+        ? makeFruit(animal ? foodFor(animal.name) : "野莓")
         : pinecone();
     scene.add(item);
     flights.add({
@@ -384,14 +399,26 @@ export function createForest({
   }
   function use(kind, picked) {
     const now = performance.now(),
-      s = state(),
-      slot = kind === "feed" ? "berries" : "cones";
+      s = state();
+    let slot = kind === "feed" ? "berries" : "cones";
     const choice = picked ?? targets().find((o) => o.key === aim.value);
     const animal = choice?.target === "animal" && wild.animals[choice.id];
-    if (kind === "feed" && animal && !eatsFruit(animal.name))
-      return tell(
-        animal.name + "是肉食動物，野外吃" + MEAT[animal.name] + "，不吃水果",
-      );
+    // Meat eaters take food caught in the wild instead of fruit.
+    if (kind === "feed" && animal && !eatsFruit(animal.name)) {
+      slot = slotFor(animal.name);
+      if (!s[slot])
+        return tell(
+          animal.name +
+            "要吃" +
+            MEAT[animal.name] +
+            "。" +
+            {
+              fish: "到瀑布水潭、山泉或雪原冰洞釣魚",
+              bugs: "到森林倒木下找昆蟲",
+              frogs: "到森林小水塘抓青蛙",
+            }[slot],
+        );
+    }
     if (
       !canAct() ||
       busy() ||

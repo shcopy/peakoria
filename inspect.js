@@ -1,4 +1,4 @@
-import { favorites, MEAT, eatsFruit } from "./fruit.js";
+import { favorites, MEAT, PREY, eatsFruit } from "./fruit.js";
 import { kinds, FLOOR } from "./hazards.js";
 import { raiders, foodName } from "./raids.js";
 import { stops } from "./adventure.js";
@@ -59,7 +59,11 @@ export function describe(type, d = {}) {
         text:
           (eatsFruit(d.name)
             ? "最愛" + favorites[d.name] + "。餵越多越滿意，餵食 +15 分。"
-            : "肉食動物，野外吃" + MEAT[d.name] + "，不吃水果。") +
+            : "肉食動物，野外吃" +
+              PREY[d.name] +
+              "，不吃水果，可以餵野外抓到的" +
+              MEAT[d.name] +
+              "。") +
           "被松果打中會扣血，打五下會逃走，約一分鐘後回來。" +
           (raid ? "⚠ 會搶你的" + foodName[raid.wants] + "。" : "") +
           (d.fed ? " ✓ 已餵過" : " 還沒餵過") +

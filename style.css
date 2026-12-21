@@ -2064,7 +2064,7 @@ body:has(#roomstrip:not([hidden])) .map {
 }
 .peaks {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   margin: 6px 0 12px;
 }
@@ -2080,7 +2080,8 @@ body:has(#roomstrip:not([hidden])) .map {
   cursor: pointer;
 }
 .peaks button b {
-  font-size: 16px;
+  font-size: 15px;
+  white-space: nowrap;
 }
 .peaks button small {
   font-size: 11.5px;

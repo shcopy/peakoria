@@ -1,14 +1,14 @@
 // The handbook outlives a single journey. It is kept apart from the trail save.
 import { zodiac } from "./events.js";
 import { favorites, eatsFruit, MEAT } from "./fruit.js";
-import { HABITATS } from "./route.js";
+import { ALL_WILD } from "./route.js";
 import { ROUTE, badges, storeKey } from "./route.js";
 
 const KEY = storeKey("peakoria-book-v1");
 // Everything that once lived on the trail, so old handbooks stay valid.
 const species = [...Object.keys(favorites), ...Object.keys(MEAT)];
 // Who lives on the mountains now, and which of them eat fruit.
-const wild = [...new Set(Object.values(HABITATS).flat())];
+const wild = ALL_WILD;
 const fruitEaters = wild.filter(eatsFruit);
 export const FAST = 360;
 export const BADGES = badges.length;

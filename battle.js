@@ -13,7 +13,7 @@ const FLOOR = 10;
 // Every client picks the same runners and winner from the same event.
 export function contest(animals, spot, seed) {
   const runners = animals
-    .filter((a) => !a.gone)
+    .filter((a) => !a.gone && !a.pen)
     .map((a) => ({ a, d: flat(a, spot) }))
     .filter(({ d }) => d < 72)
     .sort((m, n) => m.d - n.d || m.a.id - n.a.id)

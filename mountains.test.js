@@ -13,7 +13,7 @@ async function load(key) {
     delete globalThis.localStorage;
   }
 }
-for (const key of ["main", "south"])
+for (const key of ["main", "south", "kili"])
   test(key + ": stages, camps and the fork all fit on the trail", async () => {
     const r = await load(key);
     assert.equal(r.MOUNTAIN.key, key);
@@ -36,7 +36,14 @@ for (const key of ["main", "south"])
       ...r.badges,
       ...r.rivalSpots,
     ];
-    assert.equal(r.encounters.length, 44);
+    // Rescued animals live in the pen beside the trailhead.
+    const pen = r.encounters.filter((e) => e.length === 3);
+    assert.deepEqual(
+      pen.map(([n]) => n),
+      r.PEN,
+    );
+    assert.ok(pen.every(([, z, side]) => z < r.START && side >= 10));
+    assert.ok(r.encounters.length >= 30);
     assert.ok(
       all.every((z) => Number.isFinite(z) && z < r.START && z > r.SUMMIT),
     );
@@ -46,7 +53,11 @@ for (const key of ["main", "south"])
     for (const [a, b] of [...r.bridges, ...r.iceSheets]) assert.ok(a > b);
     assert.ok(r.iceSheets.every(([a]) => r.zoneAt(a) === "snow"));
     assert.ok(r.vents.every((v) => r.zoneAt(v.z) === "lava"));
-    assert.equal(r.zoneAt(r.bridges[1][0] - 5), "bridge");
+    if (key !== "kili") assert.equal(r.zoneAt(r.bridges[1][0] - 5), "bridge");
+    // Every animal on the trail lives where its kind really lives.
+    for (const [name, z, side] of r.encounters)
+      if (side === undefined && z < r.START - 5)
+        assert.ok(r.HABITATS[r.habitatAt(z)].includes(name), name + z);
     // The fork leaves and rejoins the trail and runs well apart in between.
     const { from, to } = r.FORK;
     assert.equal(r.forkOffset(from + 1), 0);
@@ -61,6 +72,22 @@ for (const key of ["main", "south"])
     }
   });
 
+test("Kilimanjaro has savanna animals below and no animals on the glacier", async () => {
+  const k = await load("kili");
+  assert.equal(k.MOUNTAIN.name, "吉力馬札羅山");
+  const low = k.encounters.filter(
+    ([, z, s]) => s === undefined && z > k.MOUNTAIN.savanna,
+  );
+  for (const n of ["獅子", "長頸鹿", "大象"])
+    assert.ok(
+      low.some(([m]) => m === n),
+      n,
+    );
+  assert.ok(!k.encounters.some(([, z]) => k.zoneAt(z) === "snow"));
+  assert.deepEqual(k.PEN, ["無尾熊"]);
+  assert.equal(k.vents.length, 0);
+  assert.equal(k.storeKey("peakoria-v1"), "peakoria-kili");
+});
 test("each mountain keeps its own saves and leaderboard", async () => {
   const main = await load("main"),
     south = await load("south");

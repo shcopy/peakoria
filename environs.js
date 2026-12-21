@@ -9,6 +9,7 @@ import {
   edges,
   bridges,
   iceSheets,
+  MOUNTAIN,
 } from "./world.js";
 
 // Crystals along the snow field, shared with the tap-to-inspect list.
@@ -92,7 +93,7 @@ export function createEnvirons(scene, pathX, height, cube, mat, solids) {
     }
   }
   // Lava pools beside the trail, plus the erupting vents on it.
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < (MOUNTAIN.lavaPools === false ? 0 : 42); i++) {
     const z = edges.lava - 5 - i * 4,
       s = i % 2 ? 1 : -1,
       x = pathX(z) + s * (6.5 + (i % 3) * 2),

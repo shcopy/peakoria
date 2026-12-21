@@ -412,6 +412,103 @@ export function hiker(color = 0, hero = 0, sex = 2) {
     hip.position.y -= 0.12 * w;
     torso.rotation.x -= 0.22 * w;
   };
+  // Tools for catching wild food, held in the right hand only while in use.
+  const right = arms[1],
+    hand = joint(right.elbow, 0, -0.33, -0.02),
+    toolMat = new T.MeshStandardMaterial({ color: 0x6b4a2c, roughness: 0.8 }),
+    tools = {};
+  const stick = (len, r = 0.018) =>
+    new T.Mesh(new T.CylinderGeometry(r, r, len, 6), toolMat);
+  {
+    const rod = new T.Group(),
+      pole = stick(1.7, 0.016);
+    pole.position.y = 0.8;
+    rod.add(pole);
+    const line = new T.Mesh(
+      new T.CylinderGeometry(0.004, 0.004, 1.2, 4),
+      new T.MeshBasicMaterial({ color: 0xf2f2f2 }),
+    );
+    line.position.set(0, 1.05, -0.35);
+    line.rotation.x = 0.9;
+    rod.add(line);
+    rod.rotation.x = -1.1;
+    tools.fish = rod;
+    const net = new T.Group(),
+      handle = stick(1.1);
+    handle.position.y = 0.55;
+    const hoop = new T.Mesh(
+      new T.TorusGeometry(0.17, 0.014, 6, 16),
+      new T.MeshStandardMaterial({ color: 0x8a8f94 }),
+    );
+    hoop.position.y = 1.2;
+    const mesh = new T.Mesh(
+      new T.ConeGeometry(0.16, 0.25, 12, 1, true),
+      new T.MeshStandardMaterial({
+        color: 0xe8efe6,
+        transparent: true,
+        opacity: 0.55,
+        side: T.DoubleSide,
+      }),
+    );
+    mesh.position.y = 1.08;
+    mesh.rotation.x = Math.PI;
+    net.add(handle, hoop, mesh);
+    net.rotation.x = -1.2;
+    tools.frogs = net;
+    const jar = new T.Mesh(
+      new T.CylinderGeometry(0.07, 0.07, 0.14, 10),
+      new T.MeshStandardMaterial({
+        color: 0xbfe2ef,
+        transparent: true,
+        opacity: 0.6,
+      }),
+    );
+    jar.position.y = -0.05;
+    tools.bugs = jar;
+    for (const t of Object.values(tools)) {
+      t.visible = false;
+      hand.add(t);
+    }
+  }
+  // Casting a rod, crouching at a log, or scooping a pond; t runs from 0 to 1.
+  root.userData.catchWild = (kind, t) => {
+    for (const [k, tool] of Object.entries(tools)) tool.visible = k === kind;
+    if (!kind) return;
+    const S = T.MathUtils.smoothstep,
+      inOut = S(t, 0, 0.15) * (1 - S(t, 0.88, 1));
+    if (kind === "fish") {
+      const cast = S(t, 0.08, 0.28),
+        reel = S(t, 0.72, 0.9),
+        bob = t > 0.3 && t < 0.72 ? Math.sin(t * 60) * 0.05 : 0;
+      right.arm.rotation.x = -1.4 + 1.1 * cast - 0.9 * reel + bob;
+      right.elbow.rotation.x = 0.5;
+      left.arm.rotation.x = -0.9 * inOut;
+      left.elbow.rotation.x = 0.9 * inOut;
+      torso.rotation.x += 0.15 * cast - 0.2 * reel;
+    } else if (kind === "bugs") {
+      const down = S(t, 0, 0.25) * (1 - S(t, 0.8, 1)),
+        dig = t > 0.25 && t < 0.8 ? Math.sin(t * 40) * 0.25 : 0;
+      hip.position.y -= 0.38 * down;
+      torso.rotation.x += 0.7 * down;
+      for (const { thigh, shin } of legs) {
+        thigh.rotation.x += -1.1 * down;
+        shin.rotation.x += 1.6 * down;
+      }
+      left.arm.rotation.x = -1.2 * down + dig;
+      left.elbow.rotation.x = 0.4;
+      right.arm.rotation.x = -0.9 * down;
+      right.elbow.rotation.x = 0.8 * down;
+      head.rotation.x += 0.4 * down;
+    } else {
+      const lean = inOut,
+        scoop = S(t, 0.2, 0.45) * (1 - S(t, 0.55, 0.85));
+      torso.rotation.x += 0.45 * lean;
+      hip.position.y -= 0.12 * lean;
+      right.arm.rotation.x = -0.6 - 1.1 * scoop;
+      right.elbow.rotation.x = 0.3;
+      left.arm.rotation.x = -0.7 * lean;
+    }
+  };
   // Tiredness from 0 (fresh) to 1 (spent): panting, hunched shoulders, heavy arms.
   root.userData.tire = (t, level) => {
     if (level <= 0) return;

@@ -27,14 +27,30 @@ export const favorites = Object.freeze({
   大象: "椰子",
   長頸鹿: "橘子",
 });
-// Meat eaters: they turn fruit down, like their wild kin.
-export const MEAT = Object.freeze({
-  老虎: "鹿、野豬等獵物",
-  山犬: "小型獵物",
-  青蛇: "老鼠、青蛙",
-  貓頭鷹: "老鼠、昆蟲",
+// Meat eaters turn fruit down. Their food comes from the wild, close to what they hunt.
+export const PREY = Object.freeze({
+  老虎: "鹿、野豬，也會下河抓魚",
+  山犬: "小型獵物，也吃魚",
+  青蛇: "青蛙和老鼠",
+  貓頭鷹: "老鼠和昆蟲",
   企鵝: "魚和磷蝦",
 });
+export const MEAT = Object.freeze({
+  老虎: "小魚",
+  山犬: "小魚",
+  青蛇: "青蛙",
+  貓頭鷹: "昆蟲",
+  企鵝: "小魚",
+});
+// Wild food and the backpack slot that holds it.
+export const WILD_FOOD = Object.freeze({
+  小魚: "fish",
+  昆蟲: "bugs",
+  青蛙: "frogs",
+});
+// What to feed an animal: its fruit, or food caught in the wild.
+export const foodFor = (name) => favorites[name] ?? MEAT[name];
+export const slotFor = (name) => WILD_FOOD[MEAT[name]] ?? "berries";
 export const eatsFruit = (name) => Object.hasOwn(favorites, name);
 const EXTRA = new Set([
   "哈密瓜",
@@ -71,6 +87,9 @@ export const juice = {
   橘子: 0xff9526,
   百香果: 0xf6b62a,
   楊桃: 0xf6e24a,
+  小魚: 0xb9c9d3,
+  昆蟲: 0x6b4a2a,
+  青蛙: 0x5fae3c,
 };
 export function makeFruit(name) {
   const g = new T.Group();
@@ -79,7 +98,22 @@ export function makeFruit(name) {
     stem = 0x633c1c;
   const part = (...args) => oval(g, ...args);
   if (EXTRA.has(name)) moreFruit(name, part);
-  else if (name === "香蕉") {
+  else if (name === "小魚") {
+    part(0xb9c9d3, 0, 0, 0, 0.24, 0.08, 0.06);
+    part(0x8fa3ae, -0.21, 0, 0, 0.07, 0.1, 0.02);
+    part(0x222222, 0.16, 0.02, 0.045, 0.02, 0.02, 0.02);
+  } else if (name === "昆蟲") {
+    part(0x6b4a2a, 0, 0, 0, 0.1, 0.06, 0.07);
+    part(0x3b2a1a, 0.09, 0.01, 0, 0.05, 0.04, 0.05);
+    for (const z of [-0.06, 0.06])
+      part(0x2a1d12, 0, -0.03, z, 0.09, 0.01, 0.01);
+  } else if (name === "青蛙") {
+    part(0x5fae3c, 0, 0, 0, 0.13, 0.07, 0.11);
+    for (const z of [-0.05, 0.05]) {
+      part(0xf4f4e8, 0.07, 0.06, z, 0.03, 0.03, 0.03);
+      part(0x4c9a2e, -0.06, -0.03, z * 2, 0.07, 0.03, 0.04);
+    }
+  } else if (name === "香蕉") {
     for (let i = -3; i <= 3; i++) {
       const u = i / 3;
       part(

@@ -19,6 +19,9 @@ import {
   strangerTaps,
   pushResult,
   pushLoss,
+  PEACE,
+  scarcest,
+  WILD_NAMES,
 } from "./social.js";
 
 const $ = (id) => document.getElementById(id);
@@ -43,6 +46,7 @@ export function createSocial({
   stop,
   canAct,
   shove,
+  spareTool = () => "",
 }) {
   // The sheet that holds every conversation.
   const sheet = document.createElement("section");
@@ -210,12 +214,21 @@ export function createSocial({
     s.wave = performance.now() + 1900;
     sound.cue("rest");
     popup("幫助山友 +20 分", "gain");
-    tell("你幫了" + s.info.who + "：「" + s.info.thanks + "」");
+    // Half the hikers you help also hand over a tool they carry spare.
+    const tool = s.id % 2 === 0 ? spareTool() : "";
+    tell(
+      "你幫了" +
+        s.info.who +
+        "：「" +
+        s.info.thanks +
+        "」" +
+        (tool ? "還多給你一個" + tool + "！" : ""),
+    );
     close();
   }
   function calm(s) {
     if (Math.random() < calmChance(kindness())) {
-      takeGift(state(), { berries: 1 });
+      takeGift(state(), PEACE[s.kind]);
       earn("calm", "stranger");
       settle(s, "calm");
       speak(s, s.info.sorry);
@@ -270,16 +283,21 @@ export function createSocial({
   }
 
   // ----- hikers in the party -----
+  // Wild food to share: whichever the hiker carries most of.
+  const WILD = ["fish", "bugs", "frogs"];
+  const wildShare = (s) =>
+    WILD.reduce((best, k) => ((s[k] ?? 0) > (s[best] ?? 0) ? k : best), "fish");
   function peerMenu(id) {
     talking = { peer: id };
     const name = nameOf(id),
       s = state();
     show(name, "要和" + name + "做什麼？", [
-      ...Object.entries(HELPS).map(([what, h]) => [
-        h.label +
+      ...["lift", "water", "meal", "cheer", wildShare(s)].map((what) => [
+        HELPS[what].label +
           (what === "lift" ? "（你 -8 體力，他 +15）" : "") +
           (what === "water" ? "（剩 " + s.bottles + "）" : "") +
-          (what === "meal" ? "（剩 " + s.meals + "）" : ""),
+          (what === "meal" ? "（剩 " + s.meals + "）" : "") +
+          (WILD.includes(what) ? "（剩 " + (s[what] ?? 0) + "）" : ""),
         () => give(id, what),
         !canGive(s, what),
       ]),
@@ -338,6 +356,9 @@ export function createSocial({
               water: " 分你一瓶水！",
               meal: " 分你一個飯糰！",
               cheer: " 幫你加油！體力 +5",
+              fish: " 分你一條小魚！",
+              bugs: " 分你一些昆蟲！",
+              frogs: " 分你一隻青蛙！",
             }[e.what] ?? ""),
         );
         sound.cue("wave");
@@ -449,9 +470,13 @@ export function createSocial({
       sound.cue("summit");
       if (m.type === "stranger") {
         settle(m.s, "won");
+        const prize = scarcest(state());
+        takeGift(state(), { [prize]: 1 });
         speak(m.s, "可惡……我讓路就是了！");
         m.s.leave = performance.now();
-        tell("你贏了！" + foeName + "摸摸鼻子走掉了。");
+        tell(
+          "你贏了！" + foeName + "認輸，留下" + WILD_NAMES[prize] + "走掉了。",
+        );
       } else tell("你贏了推擠角力！" + foeName + " 被推開了。");
     } else if (result < 0) {
       const loss = pushLoss(state());
@@ -601,5 +626,10 @@ export function createSocial({
     },
     close,
     canAct,
+    // Lets the game show its own small menus in the same sheet.
+    sheet: (name, words, buttons) => {
+      talking = null;
+      show(name, words, buttons);
+    },
   };
 }

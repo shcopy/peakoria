@@ -47,9 +47,14 @@ import {
   forkStops,
   storeKey,
   MOUNTAIN,
+  forageSpots,
+  PEN,
+  PEN_SPOT,
+  FOREST_END,
 } from "./world.js";
 import { createForest } from "./forest.js";
 import { createSocial } from "./social-ui.js";
+import { scarcest, WILD_NAMES } from "./social.js";
 import {
   SUPPLIES,
   replenish,
@@ -178,6 +183,11 @@ ground.rotateX(-Math.PI / 2);
 ground.translate(0, 0, (LOW + HIGH) / 2);
 const pos = ground.attributes.position;
 const colors = [];
+// Dry golden grass on the savanna, fading into green toward the rainforest.
+function savannaGrass(z, grass) {
+  const k = Math.min(1, (z - (MOUNTAIN.savanna - 10)) / 20);
+  return grass.map((c, i) => c * (1 - k) + c * [1.55, 1.25, 0.6][i] * k);
+}
 const green = new THREE.Color(),
   palette = ["#507c4c", "#5a8851", "#648e56", "#72965a", "#47764f"];
 for (let i = 0; i < pos.count; i++) {
@@ -188,7 +198,11 @@ for (let i = 0; i < pos.count; i++) {
   const grass = [0.74 + green.r, 0.52 + green.g, 0.48 + green.b];
   const shade = 0.92 + rand() * 0.16;
   colors.push(
-    ...(z > edges.snow + 8 ? grass : tintAt(z, grass).map((c) => c * shade)),
+    ...(MOUNTAIN.savanna !== undefined && z > MOUNTAIN.savanna - 10
+      ? savannaGrass(z, grass)
+      : z > FOREST_END + 8
+        ? grass
+        : tintAt(z, grass).map((c) => c * shade)),
   );
 }
 ground.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
@@ -315,14 +329,21 @@ function showStretches(z) {
     reveal(object, from > z - 190 && to < z + 120);
 }
 const solids = createSolids(trackGap);
+const inPen = (x, z) =>
+  Math.abs(z - PEN_SPOT.z) < 11 &&
+  x > pathX(PEN_SPOT.z) + PEN_SPOT.side - 4 &&
+  x < pathX(PEN_SPOT.z) + PEN_SPOT.side + 8;
 const trunks = [],
   rocks = [],
   grasses = [],
   flowers = [];
 for (let i = 0; i < TREES; i++) {
-  const z = START + 17 - rand() * (START + 12 - edges.snow),
+  const z = START + 17 - rand() * (START + 12 - FOREST_END),
     x = (rand() - 0.5) * 186;
   let d = trackGap(x, z);
+  // Open savanna and the rescue paddock have no pines.
+  if (inPen(x, z) || (MOUNTAIN.savanna !== undefined && z > MOUNTAIN.savanna))
+    continue;
   if (d < 5 || (CAMPS.some((c) => Math.abs(z - c.z) < 7) && d < 14)) continue;
   let y = height(x, z),
     s = 0.55 + rand() * 1.65;
@@ -332,11 +353,11 @@ for (let i = 0; i < TREES; i++) {
   rand();
 }
 for (let i = 0; i < 1300; i++) {
-  let z = START + 15 - rand() * (START + 5 - edges.snow),
+  let z = START + 15 - rand() * (START + 5 - FOREST_END),
     x = pathX(z) + (rand() < 0.5 ? -1 : 1) * (2.85 + rand() * 25),
     y = height(x, z),
     s = 0.13 + rand() * 0.85;
-  if (trackGap(x, z) < 2.8) continue;
+  if (trackGap(x, z) < 2.8 || inPen(x, z)) continue;
   if (s > 0.38) solids.add(x, z, s * 1.1, { top: s * 0.95 });
   rocks.push([
     x,
@@ -362,15 +383,46 @@ for (let i = 0; i < 1300; i++) {
   grasses.push([x, y + 0.28, z, 0.24, 0.6, 0.24, rand() * 6.28]);
 }
 for (let i = 0; i < 1500; i++) {
-  const z = edges.snow + 8 - rand() * (edges.snow + 60 - SUMMIT),
+  const z = FOREST_END + 8 - rand() * (FOREST_END + 60 - SUMMIT),
     x = pathX(z) + (rand() - 0.5) * 120,
     d = trackGap(x, z),
     s = 0.5 + rand() * 1.2,
     zone = zoneAt(z);
   if (d < 6 || zone === "lava" || zone === "bridge") continue;
+  if (MOUNTAIN.bareSnow && zone === "snow") continue;
   if (zone === "star" && (d < 14 || i % 3)) continue;
   trunks.push([x, height(x, z) + s * 1.25, z, 0.22 * s, 2.5 * s, 0.22 * s, 0]);
   solids.add(x, z, 0.1 + 0.28 * s);
+}
+// Flat-topped acacias dot the savanna.
+if (MOUNTAIN.savanna !== undefined) {
+  const bark = mat(0x5a4330),
+    leaves = mat(0x6f7f3a);
+  for (let i = 0; i < 40; i++) {
+    const z = START + 15 - rand() * (START + 15 - MOUNTAIN.savanna),
+      side = rand() < 0.5 ? -1 : 1,
+      x = pathX(z) + side * (7 + rand() * 40);
+    if (trackGap(x, z) < 6 || inPen(x, z)) continue;
+    const y = height(x, z),
+      s = 0.8 + rand() * 0.7;
+    const trunk = mesh(
+      new THREE.CylinderGeometry(0.12 * s, 0.2 * s, 2.6 * s, 6),
+      bark,
+      x,
+      y + 1.3 * s,
+      z,
+    );
+    trunk.rotation.z = (rand() - 0.5) * 0.3;
+    const crown = mesh(
+      new THREE.SphereGeometry(1.8 * s, 10, 6),
+      leaves,
+      x,
+      y + 2.8 * s,
+      z,
+    );
+    crown.scale.y = 0.28;
+    solids.add(x, z, 0.25 * s);
+  }
 }
 const stone = {
   snow: "#dfeaf0",
@@ -379,7 +431,7 @@ const stone = {
   star: "#5a6094",
 };
 for (let i = 0; i < 1250; i++) {
-  const z = edges.snow + 14 - rand() * (edges.snow + 65 - SUMMIT),
+  const z = FOREST_END + 14 - rand() * (FOREST_END + 65 - SUMMIT),
     x = pathX(z) + (rand() < 0.5 ? -1 : 1) * (2.95 + rand() * 25),
     s = 0.15 + rand() * 1.1;
   if (trackGap(x, z) < 2.9) continue;
@@ -543,6 +595,96 @@ const pool = mesh(
   false,
 );
 pool.scale.z = 0.65;
+// The rescue station: a fenced paddock beside the trailhead for animals far from home.
+{
+  const zc = PEN_SPOT.z,
+    x0 = pathX(zc) + PEN_SPOT.side - 2,
+    x1 = x0 + 8.5,
+    z0 = zc - 9,
+    z1 = zc + 9;
+  const post = (x, z) => {
+    cube(0.16, 1.3, 0.16, darkWood, x, height(x, z) + 0.65, z);
+  };
+  for (let z = z0; z <= z1 + 0.01; z += 2) {
+    post(x0, z);
+    post(x1, z);
+  }
+  for (let x = x0; x <= x1 + 0.01; x += 2.125) {
+    post(x, z0);
+    post(x, z1);
+  }
+  for (const y of [0.55, 1.05]) {
+    for (const x of [x0, x1])
+      cube(0.08, 0.08, z1 - z0, wood, x, height(x, zc) + y, zc);
+    for (const z of [z0, z1])
+      cube(x1 - x0, 0.08, 0.08, wood, (x0 + x1) / 2, height(x0, z) + y, z);
+  }
+  // The fence keeps hikers out; they feed over the rail.
+  solids.box(x0, zc, 0.12, 9);
+  solids.box(x1, zc, 0.12, 9);
+  solids.box((x0 + x1) / 2, z0, 4.25, 0.12);
+  solids.box((x0 + x1) / 2, z1, 4.25, 0.12);
+  // A shelter roof and a water trough.
+  const sx = x1 - 1.6,
+    sy = height(sx, z0 + 2);
+  for (const [dx, dz] of [
+    [-1, -1.2],
+    [1, -1.2],
+    [-1, 1.2],
+    [1, 1.2],
+  ])
+    cube(0.14, 2.2, 0.14, darkWood, sx + dx, sy + 1.1, z0 + 2 + dz);
+  cube(2.6, 0.14, 3, roof, sx, sy + 2.25, z0 + 2);
+  cube(
+    0.7,
+    0.35,
+    2.2,
+    darkWood,
+    x0 + 1.2,
+    height(x0 + 1.2, z1 - 2) + 0.2,
+    z1 - 2,
+  );
+  mesh(
+    new THREE.BoxGeometry(0.55, 0.05, 2),
+    mat(0x5bb6d6, { roughness: 0.2 }),
+    x0 + 1.2,
+    height(x0 + 1.2, z1 - 2) + 0.38,
+    z1 - 2,
+    scene,
+    false,
+  );
+  // The sign faces the trail.
+  const c = document.createElement("canvas");
+  c.width = 320;
+  c.height = 96;
+  const g = c.getContext("2d");
+  g.fillStyle = "#3f6b45";
+  g.fillRect(0, 0, 320, 96);
+  g.font = "bold 34px sans-serif";
+  g.fillStyle = "#fff4c9";
+  g.textAlign = "center";
+  g.fillText("野生動物救援站", 160, 44);
+  g.font = "20px sans-serif";
+  g.fillText(
+    PEN.length > 1 ? "遠方來的動物暫住這裡" : "無尾熊暫住這裡",
+    160,
+    78,
+  );
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sxn = x0 - 0.6,
+    syn = height(sxn, z1 + 1);
+  cube(0.14, 1.9, 0.14, darkWood, sxn, syn + 0.95, z1 + 1);
+  const board = mesh(
+    new THREE.BoxGeometry(2.2, 0.66, 0.08),
+    new THREE.MeshStandardMaterial({ map: tex }),
+    sxn,
+    syn + 1.75,
+    z1 + 1,
+  );
+  board.rotation.y = -Math.PI / 2 + 0.35;
+  solids.add(sxn, z1 + 1, 0.12);
+}
 // The fork: a post at each end, a spring and a lookout along the side track.
 const forkSide = FORK.side < 0 ? "左" : "右",
   otherSide = FORK.side < 0 ? "右" : "左";
@@ -715,6 +857,220 @@ function forkStep() {
   if (forkAt(state.z) && Math.abs(forkOffset(state.z)) > 6)
     state.branch = onBranch(state.x, state.z);
 }
+// Wild food for meat eaters: fishing spots, insect logs and frog ponds.
+const FORAGE = {
+  fish: {
+    verb: "釣魚",
+    icon: "🎣",
+    got: "釣到兩條小魚！",
+    item: "小魚",
+    tool: "rod",
+  },
+  bugs: {
+    verb: "翻倒木找昆蟲",
+    icon: "🪲",
+    got: "找到兩份昆蟲！",
+    item: "昆蟲",
+    tool: "box",
+  },
+  frogs: {
+    verb: "撈青蛙",
+    icon: "🐸",
+    got: "撈到兩隻青蛙！",
+    item: "青蛙",
+    tool: "net",
+  },
+};
+// Tools for wild food, bought with badges or given by hikers you help.
+const TOOLS = {
+  rod: { name: "釣竿", icon: "🎣", price: 2 },
+  box: { name: "捕蟲盒", icon: "🫙", price: 1 },
+  net: { name: "撈網", icon: "🥅", price: 1 },
+};
+const hasTool = (k) => !!state.tools?.[k];
+function giveTool(k) {
+  state.tools = { ...(state.tools ?? {}), [k]: true };
+}
+const REGROW = 45;
+const forage = forageSpots.map((f) => {
+  const x = pathX(f.z) + f.side,
+    y = height(x, f.z),
+    g = new THREE.Group(),
+    out = Math.sign(f.side);
+  g.position.set(x + out * 1.2, y, f.z);
+  scene.add(g);
+  const ready = new THREE.Group();
+  g.add(ready);
+  if (f.kind === "bugs") {
+    const log = mesh(
+      new THREE.CylinderGeometry(0.32, 0.38, 2.6, 9),
+      mat(0x6a4a2c),
+      0,
+      0.3,
+      0,
+      g,
+    );
+    log.rotation.z = Math.PI / 2;
+    log.rotation.y = 0.5;
+    for (const [dx, h] of [
+      [-0.6, 0.22],
+      [0.4, 0.16],
+    ])
+      mesh(
+        new THREE.ConeGeometry(0.16, h, 7),
+        mat(0xd9a070),
+        dx,
+        0.62 + h / 2,
+        0.15,
+        g,
+      );
+    for (let i = 0; i < 3; i++)
+      mesh(
+        new THREE.SphereGeometry(0.06, 6, 4),
+        mat(0x2c1c10),
+        -0.5 + i * 0.45,
+        0.08,
+        0.4,
+        ready,
+      );
+  } else {
+    const ice = f.place === "冰洞",
+      pool = mesh(
+        new THREE.CylinderGeometry(
+          ice ? 0.75 : 1.2,
+          ice ? 0.75 : 1.2,
+          0.08,
+          18,
+        ),
+        mat(ice ? 0x1f5f86 : 0x4b9ab0, { roughness: 0.15 }),
+        0,
+        0.06,
+        0,
+        g,
+        false,
+      );
+    pool.scale.z = 0.8;
+    if (ice) {
+      const rim = mesh(
+        new THREE.TorusGeometry(0.8, 0.12, 6, 16),
+        mat(0xeaf4fa),
+        0,
+        0.08,
+        0,
+        g,
+      );
+      rim.rotation.x = Math.PI / 2;
+    }
+    if (f.kind === "fish") {
+      // A rod on a stick, ready for anyone who passes.
+      cube(0.07, 1.1, 0.07, darkWood, -out * 0.9, 0.55, 0.6, g);
+      const rod = cube(0.04, 0.04, 1.6, darkWood, -out * 0.5, 1.05, 0.1, g);
+      rod.rotation.x = -0.4;
+      mesh(
+        new THREE.SphereGeometry(0.07, 6, 4),
+        mat(0xe24a3a),
+        0,
+        0.12,
+        -0.2,
+        ready,
+      );
+    } else {
+      mesh(
+        new THREE.CylinderGeometry(0.3, 0.3, 0.03, 10),
+        mat(0x3f8f3a),
+        0.4,
+        0.11,
+        0.2,
+        g,
+      );
+      const frog = new THREE.Group();
+      frog.position.set(0.4, 0.16, 0.2);
+      ready.add(frog);
+      mesh(new THREE.SphereGeometry(0.11, 8, 6), mat(0x5fae3c), 0, 0, 0, frog);
+      for (const z of [-0.05, 0.05])
+        mesh(
+          new THREE.SphereGeometry(0.035, 6, 4),
+          mat(0xf4f4e8),
+          0.07,
+          0.07,
+          z,
+          frog,
+        );
+    }
+  }
+  solids.add(x + out * 1.2, f.z, f.kind === "bugs" ? 0.5 : 0.3);
+  return { ...f, x, ready, label: null };
+});
+const forageNear = () =>
+  forage.find((f) => Math.hypot(state.x - f.x, state.z - f.z) < 3.4);
+const forageWait = (f) =>
+  Math.max(
+    0,
+    Math.ceil((state.forage?.[f.id] ?? -1e9) + REGROW - state.elapsed),
+  );
+let catching = null;
+function gatherWild(f) {
+  const need = FORAGE[f.kind].tool,
+    tool = TOOLS[need];
+  if (!hasTool(need))
+    return tell(
+      "需要" +
+        tool.icon +
+        tool.name +
+        "才能" +
+        FORAGE[f.kind].verb +
+        "。到營地或登山口山屋的小賣部用徽章換，幫助山友也可能拿到",
+    );
+  const wait = forageWait(f);
+  if (wait > 0)
+    return tell(FORAGE[f.kind].icon + " 還要等 " + wait + " 秒才會再有");
+  if (catching) return;
+  // Face the water or the log and go through the motions before the catch lands.
+  stopAuto();
+  player.rotation.y = Math.atan2(state.x - f.x, state.z - f.z);
+  catching = { f, t: 0 };
+  sound.cue(f.kind === "fish" ? "throw" : "gather");
+}
+function catchStep(dt) {
+  if (!catching) return player.userData.catchWild(null, 0);
+  catching.t = Math.min(1, catching.t + dt / 2.4);
+  player.userData.catchWild(catching.f.kind, catching.t);
+  if (catching.t < 1) return;
+  const f = catching.f;
+  catching = null;
+  player.userData.catchWild(null, 0);
+  state.forage = { ...(state.forage ?? {}), [f.id]: state.elapsed };
+  state[f.kind] = (state[f.kind] ?? 0) + 2;
+  sound.cue("pickup");
+  forest.popup(FORAGE[f.kind].item + " +2", "gain");
+  tell(FORAGE[f.kind].icon + " " + FORAGE[f.kind].got + "可以餵給肉食動物");
+  save();
+}
+// Shows what each nearby spot offers, like the fruit bushes do.
+function forageFrame() {
+  for (const f of forage) {
+    const d = Math.hypot(state.x - f.x, state.z - f.z),
+      wait = forageWait(f);
+    f.ready.visible = wait <= 0;
+    f.label ??= forest.label();
+    if (!playing || d > 14) {
+      f.label.hidden = true;
+      continue;
+    }
+    f.label.className = wait > 0 ? "" : "ripe";
+    forest.mark(
+      f.label,
+      { position: new THREE.Vector3(f.x, height(f.x, f.z), f.z) },
+      1.2,
+      wait > 0
+        ? "⏳ " + f.place + " " + wait + " 秒"
+        : FORAGE[f.kind].icon +
+            " 可" +
+            FORAGE[f.kind].verb +
+            (d > 4 ? " · " + Math.ceil(d) + " m" : "！"),
+    );
+  }
+}
 // The furthest stage reached on this mountain, for picking where to start.
 const REACH_KEY = storeKey("peakoria-reach-v1");
 function reached() {
@@ -734,7 +1090,8 @@ const summitZ = SUMMIT,
   summitX = pathX(summitZ),
   summitY = height(summitX, summitZ),
   // The peak stays at about 2,186 m, however long the trail is.
-  climbScale = 1866 / summitY;
+  GATE = MOUNTAIN.gate ?? 320,
+  climbScale = ((MOUNTAIN.top ?? 2186) - GATE) / summitY;
 solids.box(summitX, summitZ, 1.2, 1.2);
 solids.add(summitX + 2, summitZ, 0.08);
 mesh(
@@ -1124,6 +1481,13 @@ const social = createSocial({
     $("stick").style.transform = "";
   },
   canAct: () => playing && !action,
+  // A tool the hiker still lacks, given by someone who carries a spare.
+  spareTool: () => {
+    const k = Object.keys(TOOLS).find((k) => !hasTool(k));
+    if (!k) return "";
+    giveTool(k);
+    return TOOLS[k].icon + TOOLS[k].name;
+  },
   // Losing a shoving match pushes the hiker a few steps back down the trail.
   shove: () => {
     state.z = Math.min(START + 10, state.z + 2.6);
@@ -1222,6 +1586,17 @@ function show(kind) {
       Math.round(state.st) +
       "%</strong></div><div>△ 目前地點<br><strong>" +
       stages[state.stage].name +
+      "</strong></div><div>🐟 小魚・🪲 昆蟲・🐸 青蛙<br><strong>" +
+      (state.fish ?? 0) +
+      "・" +
+      (state.bugs ?? 0) +
+      "・" +
+      (state.frogs ?? 0) +
+      "</strong></div><div>採集工具<br><strong>" +
+      (Object.entries(TOOLS)
+        .filter(([k]) => hasTool(k))
+        .map(([, t]) => t.icon + t.name)
+        .join(" ") || "還沒有") +
       '</strong></div></div><button class="primary" id="closeModal">繼續登山</button><button class="secondary" id="openHero">更換角色</button><button class="secondary" id="openBook">登山手冊</button>';
     $("closeModal").onclick = resume;
     $("openHero").onclick = () => show("hero");
@@ -1336,6 +1711,13 @@ function start(use, from = 0) {
   inspector.close();
   forest.reset(use ? saved : null);
   state.strangers = use ? (saved?.strangers ?? {}) : {};
+  for (const k of ["fish", "bugs", "frogs"])
+    state[k] = use ? (saved?.[k] ?? 0) : 0;
+  state.forage = use ? (saved?.forage ?? {}) : {};
+  state.spent = use ? (saved?.spent ?? 0) : 0;
+  state.tools = use ? (saved?.tools ?? {}) : {};
+  catching = null;
+  taskSeen = state.task;
   social.reset();
   medals.length = 0;
   state.meals = use ? (saved?.meals ?? 3) : 3;
@@ -1431,8 +1813,18 @@ function advanceAction(dt) {
   }
   if (action.progress === 1) finishAction();
 }
+let taskSeen = 0;
 function taskMessage(msg) {
   if (!msg) return;
+  // Each finished patrol task also brings some wild food.
+  if (state.task > taskSeen) {
+    if (!msg.includes("已背起")) {
+      const k = scarcest(state);
+      state[k] = (state[k] ?? 0) + 1;
+      msg += "・" + WILD_NAMES[k] + " × 1";
+    }
+    taskSeen = state.task;
+  }
   tell(msg);
   if (msg.includes("！") || msg.includes("已背起")) sound.cue("pickup");
   if (state.task === stops.length) book.flag("patrol");
@@ -1483,12 +1875,65 @@ function doJump() {
     state.st -= 4;
   }
 }
+// The shop at every camp and at the trailhead cabin: badges buy wild food.
+const nearCabin = () =>
+  Math.hypot(state.x - (pathX(164) - 7), state.z - 164) < 6.5;
+const spare = () => Math.max(0, state.coins - (state.spent ?? 0));
+function shop(place, camp) {
+  const buy = (k) => () => {
+    if (!spare()) return;
+    state.spent = (state.spent ?? 0) + 1;
+    state[k] = (state[k] ?? 0) + 1;
+    sound.cue("pickup");
+    save();
+    tell("換到" + WILD_NAMES[k] + "！");
+    shop(place, camp);
+  };
+  social.sheet(
+    place + "・小賣部",
+    "用沿路收集的山徑徽章換採集工具，或直接換肉食動物的食物（1 枚 1 份）。可用徽章 " +
+      spare() +
+      " 枚。換掉的徽章仍算在收藏成就裡。",
+    [
+      ...Object.entries(TOOLS).map(([k, t]) => [
+        hasTool(k)
+          ? t.icon + t.name + "（已有）"
+          : t.icon + t.name + "・" + t.price + " 枚",
+        () => {
+          if (hasTool(k) || spare() < t.price) return;
+          state.spent = (state.spent ?? 0) + t.price;
+          giveTool(k);
+          sound.cue("pickup");
+          save();
+          tell("買到" + t.name + "！");
+          shop(place, camp);
+        },
+        hasTool(k) || spare() < t.price,
+      ]),
+      ["換小魚（剩 " + (state.fish ?? 0) + "）", buy("fish"), !spare()],
+      ["換昆蟲（剩 " + (state.bugs ?? 0) + "）", buy("bugs"), !spare()],
+      ["換青蛙（剩 " + (state.frogs ?? 0) + "）", buy("frogs"), !spare()],
+      ...(camp >= 0
+        ? [
+            [
+              "再休息一次",
+              () => {
+                social.close();
+                restAt(camp);
+              },
+            ],
+          ]
+        : [["離開", () => social.close()]]),
+    ],
+  );
+}
 function restAt(camp) {
   const first = !state.camps.includes(camp);
   if (first) {
     state.camps.push(camp);
     state.bottles += 2;
     state.meals += 2;
+    for (const k of ["fish", "bugs", "frogs"]) state[k] = (state[k] ?? 0) + 1;
   }
   state.st = 100;
   state.water = 100;
@@ -1496,7 +1941,7 @@ function restAt(camp) {
   tell(
     CAMPS[camp].name +
       "休息完成，體力與水分全滿" +
-      (first ? "，飲水與飯糰各 +2" : "") +
+      (first ? "，飲水與飯糰各 +2，小魚、昆蟲、青蛙各 +1" : "") +
       (team.party.code ? "" : "。已存檔"),
   );
   hud();
@@ -1511,10 +1956,18 @@ function interact() {
   }
   const spot = forkSpot();
   if (spot) return useForkSpot(spot);
+  const wildSpot = forageNear();
+  if (wildSpot) return gatherWild(wildSpot);
   if (social.open()) return;
   const camp = campNear();
-  if (camp >= 0) {
+  if (camp >= 0 && state.camps.includes(camp)) {
+    stopAuto();
+    shop(CAMPS[camp].name, camp);
+  } else if (camp >= 0) {
     restAt(camp);
+  } else if (nearCabin()) {
+    stopAuto();
+    shop("登山口山屋", -1);
   } else if (Math.hypot(state.x - summitX, state.z - summitZ) < 7) {
     if (forest.busy()) return tell("等投擲完成再登頂！");
     if (!state.win && state.from > 0) {
@@ -1986,7 +2439,8 @@ function hud() {
   $("stBar").style.width = state.st + "%";
   $("waterBar").style.width = state.water + "%";
   $("altitude").innerHTML =
-    Math.round(320 + height(state.x, state.z) * climbScale) + "<span> m</span>";
+    Math.round(GATE + height(state.x, state.z) * climbScale) +
+    "<span> m</span>";
   $("distance").innerHTML =
     Math.max(0, Math.round(state.z - SUMMIT)) + "<span> m</span>";
   $("paceText").textContent = Math.round(pace * 100) + "%";
@@ -2100,7 +2554,7 @@ function loop(now) {
         interact();
       }
     }
-    let mag = action || social.busy() ? 0 : Math.hypot(dx, dy);
+    let mag = action || social.busy() || catching ? 0 : Math.hypot(dx, dy);
     const zone = zoneAt(state.z),
       air = weathers[weatherEvent],
       want = { x: 0, z: 0 };
@@ -2284,6 +2738,7 @@ function loop(now) {
   // Low stamina shows: panting, hunched shoulders, sweat and, in the cold, breath.
   const tired = clamp((60 - state.st) / 50, 0, 1);
   if (!action && !(photoMode.stance && !moving)) player.userData.tire(t, tired);
+  catchStep(dt);
   effort(dt, tired, zoneAt(state.z));
   const trip = (now - stumble) / 520;
   if (trip >= 0 && trip < 1 && !action) player.userData.flinch(trip);
@@ -2399,10 +2854,23 @@ function loop(now) {
   for (const fire of fires) fire.scale.y = 1 + Math.sin(t * 17) * 0.15;
   let hint =
     campNear() >= 0
-      ? "E · 營地休息"
-      : Math.hypot(state.x - summitX, state.z - summitZ) < 7
-        ? "E · 登頂紀念"
-        : (FORK_TEXT[forkSpot()?.kind]?.[0] ?? social.hint());
+      ? state.camps.includes(campNear())
+        ? "E · 小賣部・再休息"
+        : "E · 營地休息"
+      : nearCabin()
+        ? "E · 山屋小賣部"
+        : Math.hypot(state.x - summitX, state.z - summitZ) < 7
+          ? "E · 登頂紀念"
+          : (FORK_TEXT[forkSpot()?.kind]?.[0] ??
+            (forageNear()
+              ? "E · " +
+                FORAGE[forageNear().kind].verb +
+                (hasTool(FORAGE[forageNear().kind].tool)
+                  ? ""
+                  : "（需要" +
+                    TOOLS[FORAGE[forageNear().kind].tool].name +
+                    "）")
+              : social.hint()));
   const near = trail.near(state);
   if (near)
     hint = state.filling
@@ -2411,7 +2879,7 @@ function loop(now) {
         Math.min(100, Math.floor(state.fill * 50)) +
         "%"
       : "E · " + stops[state.task].verb;
-  if (action || social.busy()) hint = "";
+  if (action || social.busy() || catching) hint = "";
   $("timing").hidden = !(
     playing &&
     near &&
@@ -2437,6 +2905,7 @@ function loop(now) {
   team.frame(dt);
   forest.frame(now, dt);
   social.frame(now, dt);
+  forageFrame();
   inspector.frame();
   showMedal(now);
   sound.frame(dt, {

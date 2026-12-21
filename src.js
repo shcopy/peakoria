@@ -1,5 +1,7 @@
 import { rules, score, earn } from "./scoring.js";
 import { createBook, clock, BADGES } from "./book.js";
+import { sendResult } from "./cloud-board.js";
+import { ROUTE as ROUTE_ID } from "./route.js";
 import { renderBook } from "./book-ui.js";
 import { heroPicker } from "./hero-ui.js";
 import { heroes, heroName } from "./heroes.js";
@@ -1175,6 +1177,14 @@ function interact() {
         own: true,
         party: team.party.peers.size > 0,
       });
+      sendResult({
+        name: team.nickname(),
+        hero: look.hero,
+        sex: look.sex,
+        time: state.elapsed,
+        score: score(state.interactions),
+        route: ROUTE_ID,
+      }).then((ok) => ok && tell("🏆 成績已上傳雲端排行榜"));
       save();
       show("win");
     } else tell("已解鎖雲海旅人成就！");
@@ -1741,7 +1751,8 @@ function loop(now) {
         0,
         100,
       );
-    } else if (!action) state.st = clamp(state.st + 8 * dt, 0, 100);
+    } else if (!action && hazardWalk.canRest(state.elapsed))
+      state.st = clamp(state.st + 8 * dt, 0, 100);
     glide(slide, want, state.z, dt);
     const push =
       zone === "bridge" && !action && !photoMode.open ? gust(state.elapsed) : 0;

@@ -4,7 +4,7 @@ import { hazards, kinds, hurt, FLOOR, createHazardWalk } from "./hazards.js";
 import { stops } from "./adventure.js";
 import { encounters } from "./events.js";
 import { rivalList } from "./battle.js";
-import { vents, VENT_RADIUS, START, SUMMIT, onBridge } from "./world.js";
+import { vents, VENT_RADIUS, START, SUMMIT, onBridge, pathX } from "./world.js";
 const path = (z) =>
   17 * Math.sin((160 - z) * 0.028) + 5 * Math.sin((160 - z) * 0.061);
 const find = (walk, kind) => walk.spots.find((h) => h.kind === kind);
@@ -129,4 +129,19 @@ test("loss figures match the stamina taken, and only a full jump counts as clear
   const weak = createHazardWalk(path),
     trap = find(weak, "trap");
   assert.equal(weak.step({ x: trap.x, z: trap.z, st: 9 }, 0, 1, 0).loss, 4);
+});
+
+test("standing still in mud or caught in a trap gives no rest", () => {
+  const walk = createHazardWalk(pathX);
+  const mud = walk.spots.find((h) => h.kind === "mud"),
+    trap = walk.spots.find((h) => h.kind === "trap");
+  const s = { x: mud.x, z: mud.z, st: 60 };
+  walk.step(s, 0, 100, 0.016);
+  assert.equal(walk.canRest(100.5), false);
+  Object.assign(s, { x: trap.x, z: trap.z });
+  walk.step(s, 0, 200, 0.016);
+  assert.equal(walk.canRest(200.5), false);
+  Object.assign(s, { x: trap.x + 30, z: trap.z });
+  walk.step(s, 0, 210, 0.016);
+  assert.equal(walk.canRest(210), true);
 });

@@ -14,7 +14,7 @@ import { createBattle, createRivals, SCATTER_COST } from "./battle.js";
 import { describe } from "./inspect.js";
 import { createRaids, foodName, LIMIT } from "./raids.js";
 import { oval, group } from "./fauna.js";
-import { createWildlife, pinecone, distance } from "./wildlife.js";
+import { createWildlife, pinecone, distance, away } from "./wildlife.js";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chatPanel"),
@@ -199,6 +199,7 @@ export function createForest({
   function targets() {
     const options = [];
     for (const a of wild.animals) {
+      if (away(a)) continue;
       const d = distance(a.raid ?? a, state());
       if (d <= RANGE)
         options.push({
@@ -468,7 +469,7 @@ export function createForest({
   }
   const animalLabels = wild.animals.map(() => label()),
     rivalLabels = rivals.map(() => label()),
-    patchLabel = label(),
+    patchLabels = wild.patches.map(() => label()),
     dangerLabel = label();
   dangerLabel.className = "danger";
   function mark(el, root, y, text) {
@@ -660,6 +661,7 @@ export function createForest({
       sound.cry(animal.name);
       if (f.source === player())
         raided = food ? raids.feed(animal, now) : raids.hit(animal, now);
+      if (!food) wild.scare(animal, now, f.source.position);
     }
     const { points, restored } = resolveImpact(state(), f, player());
     if (points && animal && food && !state().fed.includes(animal.name)) {
@@ -692,7 +694,7 @@ export function createForest({
       const msg = food
         ? "餵了「" + f.targetName + "」" + f.item.name
         : animal
-          ? animal.name + "輕巧地跳開了！"
+          ? animal.name + "被松果嚇跑了！約一分鐘後回來"
           : "松果輕輕碰到" + f.targetName + "！";
       tell(msg + " ＋" + points + " 分");
       save();
@@ -777,7 +779,11 @@ export function createForest({
     for (const p of pops) p.el.remove();
     pops.clear();
     effects.clear();
-    for (const a of wild.animals) a.until = 0;
+    for (const a of wild.animals) {
+      a.until = 0;
+      a.gone = null;
+      a.root.scale.setScalar(a.base);
+    }
     for (const p of wild.patches) p.ready = 0;
     cooldown = 0;
     signature = "";
@@ -1023,6 +1029,10 @@ export function createForest({
       });
       for (const a of wild.animals) {
         const tag = animalLabels[a.id];
+        if (away(a)) {
+          tag.hidden = true;
+          continue;
+        }
         const hunting =
           raids.current?.a === a && raids.current.phase !== "home";
         if (hunting && awake())
@@ -1045,10 +1055,28 @@ export function createForest({
           );
         else tag.hidden = true;
       }
-      const p = nearest();
-      if (canAct() && distance(p, state()) < 8 && now >= p.ready)
-        mark(patchLabel, p.root, 1.05, "✦ 果叢");
-      else patchLabel.hidden = true;
+      // Every bush close by says whether it can be picked now.
+      const me = state(),
+        full = me.cones >= 12 && me.berries >= 12;
+      wild.patches.forEach((p, i) => {
+        const el = patchLabels[i],
+          d = distance(p, me);
+        if (!canAct() || d > 14) return void (el.hidden = true);
+        const wait = Math.ceil((p.ready - now) / 1000);
+        el.className = wait > 0 || full ? "" : "ripe";
+        mark(
+          el,
+          p.root,
+          1.05,
+          wait > 0
+            ? "⏳ 果叢再生 " + wait + " 秒"
+            : full
+              ? "🎒 背包已滿"
+              : d <= 4
+                ? "🍎 可採集！"
+                : "🍎 可採集 · " + Math.ceil(d) + " m",
+        );
+      });
     },
   };
 }

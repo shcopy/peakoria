@@ -57,6 +57,12 @@ export function pinecone() {
   return g;
 }
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+export const AWAY = 60000;
+const FLEE = 1300,
+  RETURN = 800;
+// True while a scared animal is gone from the trail.
+export const away = (a, now = performance.now()) =>
+  !!a.gone && now < a.gone.back + RETURN;
 export function createWildlife(scene, pathX, height) {
   const patches = [],
     animals = encounters.map(([name, z], i) => {
@@ -84,9 +90,59 @@ export function createWildlife(scene, pathX, height) {
         z,
         side,
         ...modelFor(root, name),
+        base: root.scale.x,
         until: 0,
       };
     });
+  // A pinecone hit sends the animal running; it comes back about a minute later.
+  function scare(a, now, from) {
+    a.rush = null;
+    const dx = a.root.position.x - from.x,
+      dz = a.root.position.z - from.z,
+      d = Math.hypot(dx, dz) || 1;
+    a.gone = {
+      start: now,
+      back: now + AWAY,
+      x: a.root.position.x,
+      z: a.root.position.z,
+      dx: dx / d,
+      dz: dz / d,
+      heading: Math.atan2(dx, dz),
+    };
+  }
+  // Runs away, shrinking into the bushes, then stays hidden until it returns.
+  function fleeing(a, now) {
+    const g = a.gone,
+      age = now - g.start;
+    if (age > AWAY + RETURN) {
+      a.gone = null;
+      a.root.scale.setScalar(a.base);
+      return false;
+    }
+    if (age >= FLEE && now < g.back) {
+      show(a.root, false);
+      return true;
+    }
+    if (now >= g.back) {
+      // Walks back in where it lives.
+      a.root.scale.setScalar(a.base * Math.max(0.01, (now - g.back) / RETURN));
+      return false;
+    }
+    const k = age / FLEE,
+      run = 9 * k * (2 - k),
+      x = g.x + g.dx * run,
+      z = g.z + g.dz * run;
+    show(a.root, true);
+    a.root.position.set(
+      x,
+      height(x, z) + 0.085 + 0.25 * Math.abs(Math.sin(now * 0.02)),
+      z,
+    );
+    a.root.rotation.y = g.heading;
+    a.root.scale.setScalar(a.base * Math.max(0.01, 1 - k * k));
+    a.animate?.(now * 0.003, 0, 0);
+    return true;
+  }
   function frame(now, player) {
     for (const p of patches) {
       show(p.root, Math.abs(p.z - player.z) < 32);
@@ -94,6 +150,7 @@ export function createWildlife(scene, pathX, height) {
     }
     for (const a of animals) {
       const { root, x, z, side, head, tail, id, name } = a;
+      if (a.gone && fleeing(a, now)) continue;
       show(root, Math.abs(z - player.z) < 34 || !!a.rush || !!a.raid);
       if (!root.visible) continue;
       const t = now * 0.001 + id * 2.1,
@@ -176,5 +233,5 @@ export function createWildlife(scene, pathX, height) {
       tail.rotation.z = 0.24 * Math.sin(t * 5);
     }
   }
-  return { patches, animals, frame };
+  return { patches, animals, frame, scare };
 }

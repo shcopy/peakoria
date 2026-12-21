@@ -1,6 +1,7 @@
 import { achievements, clock, sortLog, unlocked } from "./book.js";
 import { ROUTE } from "./route.js";
 import { heroName, sexMark } from "./heroes.js";
+import { cached, loadBoard, setSharing, sharing } from "./cloud-board.js";
 
 const node = (tag, text, className) => {
   const el = document.createElement(tag);
@@ -77,6 +78,76 @@ function logTable(log, redraw) {
   });
   return box;
 }
+let board = "fast",
+  loading = false,
+  failed = false;
+function cloudTable(redraw) {
+  const box = node("div", "", "log");
+  box.append(
+    choices(
+      [
+        ["fast", "最快登頂"],
+        ["high", "最高分"],
+      ],
+      board,
+      (key) => {
+        board = key;
+        redraw();
+      },
+      "sorts",
+    ),
+  );
+  const data = cached();
+  if (!data || Date.now() - data.at > 30000) {
+    if (!loading) {
+      loading = true;
+      loadBoard().then((got) => {
+        loading = false;
+        failed = !got;
+        if (tab === "cloud") redraw();
+      });
+    }
+  }
+  if (!data)
+    box.append(
+      node("p", failed ? "連不上排行榜，請稍後再試。" : "讀取排行榜中……"),
+    );
+  else if (!data[board].length)
+    box.append(node("p", "還沒有人上榜。登頂新路線就能留名！"));
+  else
+    data[board].forEach((e, i) => {
+      const row = node("div", "", e.mine ? "entry own" : "entry"),
+        who = node("span"),
+        mark = node("span");
+      who.append(
+        node("b", e.name + sexMark(e.sex) + (e.mine ? "（你）" : "")),
+        node(
+          "small",
+          heroName(e.hero, e.sex) +
+            " · " +
+            new Date(e.at).toLocaleDateString("zh-TW"),
+        ),
+      );
+      mark.append(
+        node("b", board === "fast" ? clock(e.time) : e.score + " 分"),
+        node("small", board === "fast" ? e.score + " 分" : clock(e.time)),
+      );
+      row.append(
+        node("i", i < 3 ? ["🥇", "🥈", "🥉"][i] : String(i + 1)),
+        who,
+        mark,
+      );
+      box.append(row);
+    });
+  const share = node("label", "", "share"),
+    check = node("input");
+  check.type = "checkbox";
+  check.checked = sharing();
+  check.onchange = () => setSharing(check.checked);
+  share.append(check, node("span", "登頂新路線時上傳我的暱稱與成績"));
+  box.append(share);
+  return box;
+}
 export function renderBook(container, book, back) {
   const redraw = () => renderBook(container, book, back);
   const d = book.data,
@@ -131,7 +202,8 @@ export function renderBook(container, book, back) {
   const tabs = choices(
     [
       ["medals", "成就"],
-      ["log", "山友成績記錄"],
+      ["log", "成績記錄"],
+      ["cloud", "雲端排行榜"],
     ],
     tab,
     (key) => {
@@ -145,11 +217,19 @@ export function renderBook(container, book, back) {
     node("strong", "成就 " + done.size + " / " + achievements.length),
     records,
     tabs,
-    ...(tab === "log"
+    ...(tab === "cloud"
       ? [
-          logTable(d.log, redraw),
-          node("p", "保存在這個瀏覽器，最多 60 筆。山友的成績來自對方裝置。"),
+          cloudTable(redraw),
+          node(
+            "p",
+            "全球山友共用，各留最快和最高分一筆，前 50 名。只顯示暱稱，不含 IP 或其他資料。",
+          ),
         ]
-      : [hint, list]),
+      : tab === "log"
+        ? [
+            logTable(d.log, redraw),
+            node("p", "保存在這個瀏覽器，最多 60 筆。山友的成績來自對方裝置。"),
+          ]
+        : [hint, list]),
   );
 }

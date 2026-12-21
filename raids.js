@@ -85,6 +85,7 @@ export function createRaids({
           r &&
           (stock[r.wants] > 0 || (me.eating && stock.meals > 0)) &&
           !a.rush &&
+          !a.gone &&
           a.until <= now &&
           (rested.get(a.id) ?? 0) <= now &&
           gap(a.root.position, me) < SPOT

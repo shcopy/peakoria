@@ -45,6 +45,8 @@ export function createHazardWalk(pathX) {
       return h.side > 0 ? h.side - room : h.side + room;
     },
     under: () => inside?.kind ?? "",
+    // Standing still only brings stamina back on firm, free ground.
+    canRest: (time) => !kinds[inside?.kind]?.drain && time >= held,
     reset() {
       inside = null;
       over = null;

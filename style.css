@@ -2044,3 +2044,21 @@ body:has(#roomstrip:not([hidden])) .map {
   cursor: pointer;
   min-height: 24px;
 }
+.log .share {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+  font-size: 13px;
+  opacity: 0.85;
+}
+.log .share input {
+  width: 18px;
+  height: 18px;
+}
+#forestLabels .ripe {
+  background: #1f5a2ee8;
+  border-color: #b8f28d;
+  color: #eaffd8;
+  font-weight: bold;
+}

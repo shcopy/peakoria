@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { validCode } from "../protocol.js";
 import { Room, tidy, ranked } from "./room.js";
+import { addEntry, cleanEntry, publicBoard, tokenId, GAP } from "../board.js";
 
 // Only pages from this same site may open a room.
 function sameSite(request, url) {
@@ -18,6 +19,21 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/api/rooms" && request.method === "GET")
       return json({ rooms: await env.LOBBY.getByName("lobby").list() });
+    if (url.pathname === "/api/board") {
+      const board = env.LOBBY.getByName("board");
+      if (request.method === "GET") return json(await board.board());
+      if (request.method !== "POST") return json({ error: "not allowed" }, 405);
+      if (!sameSite(request, url)) return json({ error: "forbidden" }, 403);
+      let raw = null;
+      try {
+        const text = await request.text();
+        if (text.length < 2000) raw = JSON.parse(text);
+      } catch {}
+      const entry = cleanEntry(raw);
+      if (!entry) return json({ error: "invalid" }, 400);
+      const result = await board.submit(entry);
+      return json(result, result.error ? 429 : 200);
+    }
     const code = url.pathname.match(/^\/api\/room\/([^/]+)$/)?.[1] ?? "";
     if (!validCode(code)) return json({ error: "not found" }, 404);
     if (request.headers.get("Upgrade") !== "websocket")
@@ -136,5 +152,25 @@ export class Lobby extends DurableObject {
   }
   async list() {
     return ranked(await this.read());
+  }
+  // The "board" instance of this class keeps the cloud leaderboard.
+  async board() {
+    return publicBoard(await this.ctx.storage.get("board"));
+  }
+  async submit(entry) {
+    const now = Date.now();
+    this.recent ??= new Map();
+    for (const [t, at] of this.recent)
+      if (now - at > GAP) this.recent.delete(t);
+    if (this.recent.has(entry.token)) return { error: "too soon" };
+    this.recent.set(entry.token, now);
+    const id = await tokenId(entry.token);
+    const board = addEntry(
+      await this.ctx.storage.get("board"),
+      { ...entry, id },
+      now,
+    );
+    await this.ctx.storage.put("board", board);
+    return publicBoard(board);
   }
 }

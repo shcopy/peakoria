@@ -1,15 +1,17 @@
 import { CAPACITY, PROTOCOL, cleanName, validPose } from "../protocol.js";
 import { acceptEvent } from "../events.js";
-import { stages } from "../world.js";
+import { MOUNTAINS } from "../route.js";
 
 // One hiking party. It knows nothing about Cloudflare, so tests can run it directly.
 export const STALE = 75000;
 const MAX_BANS = 50;
 const tokenOk = (t) => typeof t === "string" && /^[0-9a-f]{32}$/.test(t);
-const stageOf = (z) =>
+const mountainOf = (route) =>
+  MOUNTAINS.find((m) => m.route === route) ?? MOUNTAINS[0];
+const stageOf = (z, route) =>
   Math.max(
     0,
-    stages.findLastIndex((s) => z <= s.z + 2),
+    mountainOf(route).stages.findLastIndex(([, at]) => z <= at + 2),
   );
 
 export class Room {
@@ -64,7 +66,12 @@ export class Room {
     const [, host] = this.meta ? this.find(this.meta.host) : [];
     this.io.list(
       this.meta?.isPublic && host
-        ? { host: host.name, count: this.members.size, stage: host.stage }
+        ? {
+            host: host.name,
+            count: this.members.size,
+            stage: host.stage,
+            route: mountainOf(this.meta.route).route,
+          }
         : null,
     );
   }
@@ -90,8 +97,16 @@ export class Room {
       !!this.meta && this.members.size === 0 && id === this.meta.host;
     if (!this.members.size && !returning) {
       if (!m.create) return this.end(ws, "missing");
-      this.meta = { host: id, isPublic: m.isPublic === true, banned: [] };
+      this.meta = {
+        host: id,
+        isPublic: m.isPublic === true,
+        banned: [],
+        route: mountainOf(m.route).route,
+      };
     }
+    // Everyone in a room hikes the same mountain.
+    if (mountainOf(m.route).route !== mountainOf(this.meta.route).route)
+      return this.end(ws, "mountain");
     if (this.meta.banned.some((b) => b === m.token || b === tag))
       return this.end(ws, "banned");
     if (this.members.size >= CAPACITY) return this.end(ws, "full");
@@ -104,7 +119,7 @@ export class Room {
       name: pose.name,
       blocked: new Set(blocked),
       joined: now,
-      stage: stageOf(pose.z),
+      stage: stageOf(pose.z, this.meta.route),
       pose,
       seen: now,
       tokens: 40,
@@ -149,7 +164,7 @@ export class Room {
     if (m.t === "pose") {
       if (!validPose(m.p) || (me.pose && m.p.seq <= me.pose.seq)) return;
       const name = cleanName(m.p.name),
-        stage = stageOf(m.p.z);
+        stage = stageOf(m.p.z, this.meta.route);
       me.pose = { ...m.p, name };
       this.cast(me, { t: "pose", id: me.id, p: me.pose });
       if (name !== me.name || stage !== me.stage) {
@@ -234,11 +249,12 @@ export function tidy(rooms, now) {
 }
 export const ranked = (rooms) =>
   Object.entries(rooms)
-    .map(([code, { host, count, stage, at }]) => ({
+    .map(([code, { host, count, stage, route, at }]) => ({
       code,
       host,
       count,
       stage,
+      route: mountainOf(route).route,
       at,
     }))
     .sort(

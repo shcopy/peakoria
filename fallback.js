@@ -1,4 +1,4 @@
-import { SUMMIT, onBridge } from "./route.js";
+import { SUMMIT, onBridge, forkAt, forkOffset, branchX } from "./route.js";
 import * as T from "three";
 export function createCanvasRenderer(read) {
   const canvas = document.createElement("canvas"),
@@ -202,44 +202,48 @@ export function createCanvasRenderer(read) {
       z++
     ) {
       const strip = (x, z) => project(x, height(x, z) + 0.08, z);
-      const x = pathX(z),
-        nx = pathX(z + 1);
-      const pts = [
-        strip(x - 2.3, z),
-        strip(x + 2.3, z),
-        strip(nx + 2.3, z + 1),
-        strip(nx - 2.3, z + 1),
-      ];
-      if (pts.some((p) => !p)) continue;
-      const bridge = onBridge(z);
-      const tone =
-        { snow: "#cfe0ea", lava: "#5b4743", star: "#7a78b4" }[zoneAt(z)] ??
-        "#b69c74";
-      path.push([
-        pts[0][2],
-        () => {
-          face(pts, bridge ? (z % 2 ? "#976d4b" : "#745337") : tone);
-          for (let i = 0; i < 18; i++) {
-            const p = strip(
-              x + Math.sin(i * 193 + z * 13) * 2.2,
-              z + 0.5 + Math.cos(i * 341) * 0.4,
-            );
-            if (!p) continue;
-            g.fillStyle = i % 2 ? "#8e795877" : "#ead6a28a";
-            g.beginPath();
-            g.ellipse(
-              p[0],
-              p[1],
-              (f * 0.027) / p[2],
-              (f * 0.011) / p[2],
-              0.21,
-              0,
-              7,
-            );
-            g.fill();
-          }
-        },
-      ]);
+      for (const centre of forkAt(z) && Math.abs(forkOffset(z)) > 1.5
+        ? [pathX, branchX]
+        : [pathX]) {
+        const x = centre(z),
+          nx = centre(z + 1);
+        const pts = [
+          strip(x - 2.3, z),
+          strip(x + 2.3, z),
+          strip(nx + 2.3, z + 1),
+          strip(nx - 2.3, z + 1),
+        ];
+        if (pts.some((p) => !p)) continue;
+        const bridge = onBridge(z);
+        const tone =
+          { snow: "#cfe0ea", lava: "#5b4743", star: "#7a78b4" }[zoneAt(z)] ??
+          "#b69c74";
+        path.push([
+          pts[0][2],
+          () => {
+            face(pts, bridge ? (z % 2 ? "#976d4b" : "#745337") : tone);
+            for (let i = 0; i < 18; i++) {
+              const p = strip(
+                x + Math.sin(i * 193 + z * 13) * 2.2,
+                z + 0.5 + Math.cos(i * 341) * 0.4,
+              );
+              if (!p) continue;
+              g.fillStyle = i % 2 ? "#8e795877" : "#ead6a28a";
+              g.beginPath();
+              g.ellipse(
+                p[0],
+                p[1],
+                (f * 0.027) / p[2],
+                (f * 0.011) / p[2],
+                0.21,
+                0,
+                7,
+              );
+              g.fill();
+            }
+          },
+        ]);
+      }
     }
     flush(path);
     for (let i = 0; i < trunks.length; i++) {

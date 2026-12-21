@@ -81,7 +81,7 @@ test("no message ever carries an address, a token or a fingerprint", () => {
 test("public rooms are listed with count and stage, and leave the list when private or empty", () => {
   const w = world(),
     a = w.join(1, { isPublic: true });
-  assert.deepEqual(w.listed, { host: "山友1", count: 1, stage: 0 });
+  assert.deepEqual(w.listed, { host: "山友1", count: 1, stage: 0, route: 2 });
   const b = w.join(2);
   assert.equal(w.listed.count, 2);
   w.say(a, { t: "pose", p: pose("山友1", { seq: 2, z: -400 }) });
@@ -327,4 +327,13 @@ test("a kicked client is told why, and a dropped one gets back in", async () => 
   assert.equal(b.party.code, "");
   assert.equal(a.party.peers.size, 0);
   a.party.leave();
+});
+test("everyone in a room hikes the same mountain", () => {
+  const w = world();
+  w.join(1, { route: 3, isPublic: true });
+  assert.equal(w.listed.route, 3);
+  assert.equal(w.ended(w.join(2)), "mountain");
+  assert.equal(w.ended(w.join(3, { route: 2 })), "mountain");
+  assert.ok(w.join(4, { route: 3 }).id);
+  assert.ok(reasons.mountain);
 });

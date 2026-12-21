@@ -1,9 +1,9 @@
 // The handbook outlives a single journey. It is kept apart from the trail save.
 import { zodiac } from "./events.js";
 import { favorites } from "./fruit.js";
-import { ROUTE, badges } from "./route.js";
+import { ROUTE, badges, storeKey } from "./route.js";
 
-const KEY = "peakoria-book-v1";
+const KEY = storeKey("peakoria-book-v1");
 const species = Object.keys(favorites);
 export const FAST = 360;
 export const BADGES = badges.length;

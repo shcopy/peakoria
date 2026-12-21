@@ -2,7 +2,7 @@
 import { cleanName } from "./protocol.js";
 import { validScore } from "./scoring.js";
 import { validHero, validSex } from "./heroes.js";
-import { ROUTE } from "./route.js";
+import { MOUNTAINS } from "./route.js";
 
 export const BOARD_SIZE = 50;
 // A runner who skips everything needs about five minutes, so faster is not real.
@@ -26,7 +26,7 @@ export function cleanEntry(raw) {
   if (
     !tokenOk(raw.token) ||
     !name ||
-    raw.route !== ROUTE ||
+    !MOUNTAINS.some((m) => m.route === raw.route) ||
     !Number.isFinite(raw.time) ||
     time < MIN_TIME ||
     time > MAX_TIME ||
@@ -42,8 +42,12 @@ export function cleanEntry(raw) {
     score: raw.score,
     hero: raw.hero,
     sex: raw.sex,
+    route: raw.route,
   };
 }
+// Where each mountain's board is kept.
+export const boardKey = (route) =>
+  route === MOUNTAINS[0].route ? "board" : "board-" + route;
 
 // Keeps each device's fastest climb and its highest score, at most BOARD_SIZE each.
 export function addEntry(board, entry, now) {

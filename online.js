@@ -7,6 +7,7 @@ import {
   validPose,
 } from "./protocol.js";
 export * from "./protocol.js";
+import { ROUTE } from "./route.js";
 
 // Every message passes through this server, so hikers never connect to each other.
 export const ROOMS_URL =
@@ -19,6 +20,7 @@ export const reasons = {
   kicked: "你已被房主移出房間。",
   replaced: "這個房間已在另一個視窗開啟。",
   outdated: "遊戲已更新，請重新整理網頁再加入。",
+  mountain: "這間房間在另一座山。請在入口切換山岳後再加入。",
   offline: "連不上多人伺服器，請稍後再試。單人登山不受影響。",
 };
 // Public rooms for the entrance. Resolves to null when the server is out of reach.
@@ -144,6 +146,7 @@ export class Party {
           v: PROTOCOL,
           token: this.token,
           create,
+          route: ROUTE,
           isPublic: this.isPublic,
           pose: pose(),
         });

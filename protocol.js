@@ -5,7 +5,7 @@ import { validStance } from "./poses.js";
 import { SUMMIT } from "./world.js";
 export const CAPACITY = 8;
 // Raise when older pages can no longer share a room with newer ones.
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 // Newer clients may send title IDs that this version does not know yet.
 export const validTitle = (v) =>
   v === undefined || (Number.isInteger(v) && v >= 0 && v < 64);

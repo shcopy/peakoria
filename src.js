@@ -37,6 +37,16 @@ import {
   carrySave,
   ventAhead,
   passedLava,
+  FORK,
+  forkAt,
+  forkOffset,
+  branchX,
+  trackGap,
+  onBranch,
+  trackX,
+  forkStops,
+  storeKey,
+  MOUNTAIN,
 } from "./world.js";
 import { createForest } from "./forest.js";
 import {
@@ -124,7 +134,7 @@ scene.add(sun, sun.target);
 const base = (z) =>
   Math.max(0, (160 - z) * 0.19) + 2 * Math.sin((160 - z) * 0.033);
 function height(x, z) {
-  let d = Math.abs(x - pathX(z));
+  let d = trackGap(x, z);
   const hills =
     Math.sin(x * 0.072 + z * 0.026) * 6 +
     Math.cos(z * 0.043 - x * 0.038) * 5 +
@@ -224,43 +234,50 @@ const pathTint = {
   lava: [0.5, 0.4, 0.5],
   star: [0.8, 0.85, 2.2],
 };
-const routeC = [],
-  routeV = [],
-  routeI = [];
-for (let i = 0; i <= ROUTE_STEPS; i++) {
-  const z = 180 - i * 0.5,
-    x = pathX(z),
-    w = 2.3 + Math.sin(z * 0.1) * 0.25;
-  for (let side of [-1, 1]) {
-    routeC.push(...(pathTint[zoneAt(z)] ?? [1, 1, 1]));
-    routeV.push(x + side * w, height(x + side * w, z) + 0.07, z);
+// Lays a strip of trail from z0 down to z1 along the given centre line.
+function ribbon(centre, z0, z1) {
+  const routeC = [],
+    routeV = [],
+    routeI = [],
+    coordinates = [],
+    steps = Math.round((z0 - z1) * 2);
+  for (let i = 0; i <= steps; i++) {
+    const z = z0 - i * 0.5,
+      x = centre(z),
+      w = 2.3 + Math.sin(z * 0.1) * 0.25;
+    for (let side of [-1, 1]) {
+      routeC.push(...(pathTint[zoneAt(z)] ?? [1, 1, 1]));
+      routeV.push(x + side * w, height(x + side * w, z) + 0.07, z);
+    }
+    if (i < steps) {
+      const a = i * 2;
+      routeI.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    coordinates.push(0, i / 9, 1, i / 9);
   }
-  if (i < ROUTE_STEPS) {
-    const a = i * 2;
-    routeI.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-  }
+  const pg = new THREE.BufferGeometry();
+  pg.setAttribute("position", new THREE.Float32BufferAttribute(routeV, 3));
+  pg.setAttribute("color", new THREE.Float32BufferAttribute(routeC, 3));
+  pg.setIndex(routeI);
+  pg.setAttribute("uv", new THREE.Float32BufferAttribute(coordinates, 2));
+  pg.computeVertexNormals();
+  return mesh(
+    pg,
+    mat(0xffffff, {
+      map: texture(true),
+      side: THREE.DoubleSide,
+      vertexColors: true,
+    }),
+    0,
+    0,
+    0,
+    scene,
+    false,
+  );
 }
-const pg = new THREE.BufferGeometry();
-pg.setAttribute("position", new THREE.Float32BufferAttribute(routeV, 3));
-pg.setAttribute("color", new THREE.Float32BufferAttribute(routeC, 3));
-pg.setIndex(routeI);
-const coordinates = [];
-for (let i = 0; i <= ROUTE_STEPS; i++) coordinates.push(0, i / 9, 1, i / 9);
-pg.setAttribute("uv", new THREE.Float32BufferAttribute(coordinates, 2));
-pg.computeVertexNormals();
-mesh(
-  pg,
-  mat(0xffffff, {
-    map: texture(true),
-    side: THREE.DoubleSide,
-    vertexColors: true,
-  }),
-  0,
-  0,
-  0,
-  scene,
-  false,
-);
+ribbon(pathX, 180, 180 - ROUTE_STEPS * 0.5);
+// The side track sits a touch higher where it meets the trail, so the two never flicker.
+ribbon((z) => branchX(z), FORK.from - 4, FORK.to + 4).position.y = 0.012;
 const tmp = new THREE.Object3D();
 function instances(geo, material, data) {
   const im = new THREE.InstancedMesh(geo, material, data.length);
@@ -296,15 +313,15 @@ function showStretches(z) {
   for (const { object, from, to } of stretches)
     reveal(object, from > z - 190 && to < z + 120);
 }
-const solids = createSolids(pathX);
+const solids = createSolids(trackGap);
 const trunks = [],
   rocks = [],
   grasses = [],
   flowers = [];
 for (let i = 0; i < TREES; i++) {
-  const z = 177 - rand() * 762,
+  const z = START + 17 - rand() * (START + 12 - edges.snow),
     x = (rand() - 0.5) * 186;
-  let d = Math.abs(x - pathX(z));
+  let d = trackGap(x, z);
   if (d < 5 || (CAMPS.some((c) => Math.abs(z - c.z) < 7) && d < 14)) continue;
   let y = height(x, z),
     s = 0.55 + rand() * 1.65;
@@ -314,10 +331,11 @@ for (let i = 0; i < TREES; i++) {
   rand();
 }
 for (let i = 0; i < 1300; i++) {
-  let z = 175 - rand() * 755,
+  let z = START + 15 - rand() * (START + 5 - edges.snow),
     x = pathX(z) + (rand() < 0.5 ? -1 : 1) * (2.85 + rand() * 25),
     y = height(x, z),
     s = 0.13 + rand() * 0.85;
+  if (trackGap(x, z) < 2.8) continue;
   if (s > 0.38) solids.add(x, z, s * 1.1, { top: s * 0.95 });
   rocks.push([
     x,
@@ -343,9 +361,9 @@ for (let i = 0; i < 1300; i++) {
   grasses.push([x, y + 0.28, z, 0.24, 0.6, 0.24, rand() * 6.28]);
 }
 for (let i = 0; i < 1500; i++) {
-  const z = edges.snow + 8 - rand() * 810,
+  const z = edges.snow + 8 - rand() * (edges.snow + 60 - SUMMIT),
     x = pathX(z) + (rand() - 0.5) * 120,
-    d = Math.abs(x - pathX(z)),
+    d = trackGap(x, z),
     s = 0.5 + rand() * 1.2,
     zone = zoneAt(z);
   if (d < 6 || zone === "lava" || zone === "bridge") continue;
@@ -360,9 +378,10 @@ const stone = {
   star: "#5a6094",
 };
 for (let i = 0; i < 1250; i++) {
-  const z = edges.snow + 14 - rand() * 815,
+  const z = edges.snow + 14 - rand() * (edges.snow + 65 - SUMMIT),
     x = pathX(z) + (rand() < 0.5 ? -1 : 1) * (2.95 + rand() * 25),
     s = 0.15 + rand() * 1.1;
+  if (trackGap(x, z) < 2.9) continue;
   if (s > 0.38) solids.add(x, z, s * 1.1, { top: s * 0.95 });
   rocks.push([
     x,
@@ -523,6 +542,193 @@ const pool = mesh(
   false,
 );
 pool.scale.z = 0.65;
+// The fork: a post at each end, a spring and a lookout along the side track.
+const forkSide = FORK.side < 0 ? "左" : "右",
+  otherSide = FORK.side < 0 ? "右" : "左";
+function forkPost(z, lines) {
+  const x = pathX(z) - FORK.side * 3.2,
+    y = height(x, z);
+  cube(0.2, 2.4, 0.2, darkWood, x, y + 1.2, z);
+  solids.add(x, z, 0.15);
+  lines.forEach((text, i) => {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 64;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = i ? "#5c7a52" : "#8b633f";
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.font = "bold 30px sans-serif";
+    ctx.fillStyle = "#fff4c9";
+    ctx.textAlign = "center";
+    ctx.fillText(text, 128, 43);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const board = mesh(
+      new THREE.BoxGeometry(1.9, 0.48, 0.08),
+      new THREE.MeshStandardMaterial({ map: tex }),
+      x,
+      y + 2.05 - i * 0.58,
+      z,
+    );
+    board.rotation.y = (i ? 1 : -1) * FORK.side * 0.25;
+  });
+}
+forkPost(FORK.from + 3, [
+  otherSide + "：" + FORK.main,
+  forkSide + "：" + FORK.branch,
+]);
+const forkSpots = forkStops.map(({ kind, x, z }) => {
+  const y = height(x, z);
+  if (kind === "spring") {
+    // A stone basin fed by a bamboo spout.
+    const bx = x + 1 * 0.9;
+    const rim = mesh(
+      new THREE.TorusGeometry(1.15, 0.28, 8, 20),
+      mat(0x8d978c),
+      bx,
+      y + 0.32,
+      z,
+    );
+    rim.rotation.x = Math.PI / 2;
+    mesh(
+      new THREE.CylinderGeometry(1.05, 1.05, 0.1, 20),
+      mat(0x57c6ea, {
+        roughness: 0.1,
+        emissive: 0x2a86a8,
+        emissiveIntensity: 0.5,
+      }),
+      bx,
+      y + 0.42,
+      z,
+      scene,
+      false,
+    );
+    const spout = mesh(
+      new THREE.CylinderGeometry(0.09, 0.09, 1.4, 8),
+      mat(0x8fae4e),
+      bx + 1 * 1.3,
+      y + 1.05,
+      z,
+    );
+    spout.rotation.z = 1 * 1.1;
+    mesh(
+      new THREE.CylinderGeometry(0.05, 0.05, 0.6, 6),
+      mat(0xa6e4f5, { transparent: true, opacity: 0.8 }),
+      bx + 1 * 0.65,
+      y + 0.72,
+      z,
+      scene,
+      false,
+    );
+    mesh(
+      new THREE.DodecahedronGeometry(0.75),
+      mat(0x7c8a80),
+      bx + 1 * 2,
+      y + 0.4,
+      z - 0.3,
+    );
+    solids.add(bx, z, 1.2);
+  } else {
+    // A raised deck with a rail and a telescope facing the sea of clouds.
+    const cx = x + 1.6;
+    cube(2.8, 0.2, 2.8, wood, cx, y + 0.9, z);
+    for (const [ox, oz] of [
+      [-1.3, -1.3],
+      [1.3, -1.3],
+      [-1.3, 1.3],
+      [1.3, 1.3],
+    ])
+      cube(0.18, 1.9, 0.18, darkWood, cx + ox, y + 0.95, z + oz);
+    for (const oz of [-1.3, 1.3])
+      cube(2.8, 0.12, 0.12, darkWood, cx, y + 1.75, z + oz);
+    cube(0.12, 0.12, 2.8, darkWood, cx + 1.3, y + 1.75, z);
+    cube(0.14, 0.9, 0.14, darkWood, cx + 0.6, y + 1.45, z - 0.4);
+    const scope = mesh(
+      new THREE.CylinderGeometry(0.12, 0.17, 0.7, 10),
+      gold,
+      cx + 0.6,
+      y + 1.95,
+      z - 0.4,
+    );
+    scope.rotation.x = 1.2;
+    solids.box(cx, z, 1.4, 1.4);
+  }
+  return { kind, x, z };
+});
+// The sign at the far end shows where the two tracks meet again.
+forkPost(FORK.to - 3, [
+  "山徑會合點",
+  "繼續往" + stages.find((s) => s.z < FORK.to)?.name,
+]);
+const FORK_TEXT = {
+  spring: ["E · 山泉取水", "裝滿山泉！水分補滿並多一瓶水"],
+  lookout: ["E · 觀景台遠眺", "眼前一片雲海，心情大好！體力 +30"],
+};
+const forkSpot = () =>
+  forkSpots.find(
+    (f) =>
+      Math.hypot(state.x - f.x, state.z - f.z) < 3.4 &&
+      !state.forkUsed?.includes(f.kind),
+  );
+function useForkSpot(f) {
+  state.forkUsed = [...(state.forkUsed ?? []), f.kind];
+  if (f.kind === "spring") {
+    state.water = 100;
+    state.bottles += 1;
+  } else state.st = Math.min(100, state.st + 30);
+  sound.cue("rest");
+  tell(FORK_TEXT[f.kind][1]);
+  save();
+}
+const forkCard = document.createElement("div");
+forkCard.id = "forkPick";
+forkCard.hidden = true;
+forkCard.innerHTML =
+  "<b>前方岔路</b><button data-b='0'><span></span><small></small></button><button data-b='1'><span></span><small></small></button>";
+document.body.append(forkCard);
+const [mainBtn, branchBtn] = forkCard.querySelectorAll("button");
+mainBtn.querySelector("span").textContent = otherSide + "・" + FORK.main;
+mainBtn.querySelector("small").textContent = FORK.mainNote;
+branchBtn.querySelector("span").textContent = forkSide + "・" + FORK.branch;
+branchBtn.querySelector("small").textContent = FORK.branchNote;
+// The button for the left-hand track sits on the left.
+if (FORK.side < 0) forkCard.insertBefore(branchBtn, mainBtn);
+forkCard.onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  state.branch = b.dataset.b === "1";
+  state.forkPicked = true;
+  forkCard.hidden = true;
+  tell(
+    "走" +
+      (state.branch
+        ? forkSide + "邊的" + FORK.branch
+        : otherSide + "邊的" + FORK.main) +
+      (auto ? "，沿路走會帶你過去" : ""),
+  );
+};
+// Shows the choice before the fork, and follows the hiker's own feet inside it.
+function forkStep() {
+  const ahead = state.z < FORK.from + 32 && state.z > FORK.from - 3;
+  forkCard.hidden = !(playing && ahead && !state.forkPicked && !modal);
+  if (forkAt(state.z) && Math.abs(forkOffset(state.z)) > 6)
+    state.branch = onBranch(state.x, state.z);
+}
+// The furthest stage reached on this mountain, for picking where to start.
+const REACH_KEY = storeKey("peakoria-reach-v1");
+function reached() {
+  try {
+    return Math.max(0, Number(localStorage.getItem(REACH_KEY)) || 0);
+  } catch {
+    return 0;
+  }
+}
+function reachStage(i) {
+  if (i <= reached()) return;
+  try {
+    localStorage.setItem(REACH_KEY, String(i));
+  } catch {}
+}
 const summitZ = SUMMIT,
   summitX = pathX(summitZ),
   summitY = height(summitX, summitZ),
@@ -646,11 +852,12 @@ let state = {
 };
 let saved = null;
 try {
-  saved = JSON.parse(localStorage.getItem("peakoria-v1"));
+  saved = JSON.parse(localStorage.getItem(storeKey("peakoria-v1")));
 } catch {}
 const earlier = saved;
 let carried = !!saved && saved.route !== ROUTE && !saved.win;
 saved = saved?.win ? { ...saved, win: true } : carrySave(saved);
+reachStage(Math.min(stages.length - 1, saved?.stage ?? 0));
 let storage = null;
 try {
   storage = localStorage;
@@ -689,7 +896,7 @@ function save() {
   if (team.party.code) return;
   try {
     saved = structuredClone(state);
-    localStorage.setItem("peakoria-v1", JSON.stringify(saved));
+    localStorage.setItem(storeKey("peakoria-v1"), JSON.stringify(saved));
   } catch {}
 }
 function tell(t) {
@@ -738,14 +945,15 @@ const team = createTeam({
     return $("modalContent");
   },
   back: () => (begun ? resume() : show("start")),
-  play: (use) => {
-    if (!begun) start(!!use);
+  play: (use, from = 0) => {
+    if (!begun) start(!!use, from);
     else {
       save();
       resume();
     }
   },
   hasSave: () => saved && !saved.win,
+  reached: () => reached(),
   openBook: () => show("book"),
   openHero: () => show("hero"),
   look,
@@ -897,7 +1105,9 @@ function show(kind) {
     $("openBook").onclick = () => show("book");
   } else if (kind === "win") {
     c.innerHTML =
-      "<h2>登頂成功！</h2><p>巡山任務 " +
+      "<h2>登頂" +
+      MOUNTAIN.name +
+      "！</h2><p>巡山任務 " +
       completed(state) +
       " / " +
       QUESTS +
@@ -907,9 +1117,11 @@ function show(kind) {
       " 枚山徑徽章，花費 " +
       clock(climb.time) +
       "。" +
-      (climb.record
-        ? "<br><strong>★ 個人最快紀錄！</strong>"
-        : "<br>個人最快 " + clock(book.data.best)) +
+      (climb.practice
+        ? "<br>從" + stages[state.from].name + "出發的練習登頂，不列入成績。"
+        : climb.record
+          ? "<br><strong>★ 個人最快紀錄！</strong>"
+          : "<br>個人最快 " + clock(book.data.best)) +
       "</p>" +
       scoreDetails() +
       (climb.fresh.length
@@ -958,7 +1170,7 @@ function resume() {
   $("overlay").classList.add("hidden");
   modal = "";
 }
-function start(use) {
+function start(use, from = 0) {
   begun = true;
   state =
     use && saved
@@ -982,17 +1194,32 @@ function start(use) {
           route: ROUTE,
           win: false,
         };
+  if (!use && from > 0) {
+    // Starts at a stage reached before: a practice climb, with fresh supplies.
+    const z = stages[from].z - 2;
+    Object.assign(state, {
+      x: pathX(z),
+      z,
+      best: z,
+      stage: from,
+      from,
+      task: stops.findIndex((t) => t.z < z + 1),
+      camps: CAMPS.flatMap((c, i) => (c.z > z ? [i] : [])),
+      collected: badgeSpots.filter((b) => b > z),
+    });
+    if (state.task < 0) state.task = stops.length;
+    state.coins = state.collected.length;
+  }
   inspector.close();
   forest.reset(use ? saved : null);
   medals.length = 0;
   state.meals = use ? (saved?.meals ?? 3) : 3;
-  state.task = use ? (saved?.task ?? 0) : 0;
+  if (use) state.task = saved?.task ?? 0;
   state.fill = 0;
   state.filling = false;
   finishAction();
   pickups.forEach((p, i) => {
-    p.got =
-      use && Array.isArray(state.collected) && state.collected.includes(p.z);
+    p.got = Array.isArray(state.collected) && state.collected.includes(p.z);
     p.g.visible = !p.got;
   });
   yaw = 0;
@@ -1007,7 +1234,13 @@ function start(use) {
   bumpAt = 0;
   footing = 1;
   splashAt = 0;
-  scorched = use && state.best < edges.lava;
+  scorched = (use || from > 0) && state.best < edges.lava;
+  if (use) {
+    state.branch = !!saved?.branch;
+    state.forkPicked = !!saved?.forkPicked;
+    state.forkUsed = saved?.forkUsed ?? [];
+    state.from = saved?.from ?? 0;
+  }
   const moved = use && carried;
   carried = false;
   weatherEvent = entryWeather(state.z);
@@ -1021,7 +1254,9 @@ function start(use) {
       ? "山徑加長了！已移到對應的關卡，並補給飲水和飯糰"
       : use
         ? "歡迎回到山徑！"
-        : "點「山林」採集水果，餵猴子和小鹿！",
+        : from > 0
+          ? "從" + stages[from].name + "出發！練習登頂不列入成績"
+          : "點「山林」採集水果，餵猴子和小鹿！",
   );
 }
 
@@ -1081,7 +1316,7 @@ function taskMessage(msg) {
 }
 function groundSound() {
   const under = hazardWalk.under(),
-    off = Math.abs(state.x - pathX(state.z));
+    off = trackGap(state.x, state.z);
   if (under === "puddle") return "water";
   if (under === "mud" || under === "sand") return under;
   if (off < 2.4 && onBridge(state.z)) return "wood";
@@ -1149,12 +1384,23 @@ function interact() {
     taskMessage(tryTask(state, true, 0, true));
     return;
   }
+  const spot = forkSpot();
+  if (spot) return useForkSpot(spot);
   const camp = campNear();
   if (camp >= 0) {
     restAt(camp);
   } else if (Math.hypot(state.x - summitX, state.z - summitZ) < 7) {
     if (forest.busy()) return tell("等投擲完成再登頂！");
-    if (!state.win) {
+    if (!state.win && state.from > 0) {
+      // A climb that skipped stages does not count for records.
+      sound.cue("summit");
+      state.win = true;
+      state.stage = stages.length - 1;
+      state.time = state.elapsed;
+      climb = { fresh: [], record: false, time: state.elapsed, practice: true };
+      save();
+      show("win");
+    } else if (!state.win) {
       sound.cue("summit");
       state.win = true;
       state.stage = stages.length - 1;
@@ -1564,6 +1810,14 @@ function drawMap() {
     else c.lineTo(x, y);
   }
   c.stroke();
+  c.beginPath();
+  for (let z = FORK.from; z >= FORK.to; z -= 4) {
+    const x = px(branchX(z)),
+      y = py(z);
+    if (z === FORK.from) c.moveTo(x, y);
+    else c.lineTo(x, y);
+  }
+  c.stroke();
   c.setLineDash([]);
   for (const s of stages) {
     c.beginPath();
@@ -1705,7 +1959,9 @@ function loop(now) {
         restAt(camp);
     }
     if (auto && !action) {
-      let targetX = pathX(state.z - 1.7) + hazardWalk.detour(state.z);
+      let targetX =
+        trackX(state.z - 1.7, state.branch) +
+        (state.branch && forkAt(state.z) ? 0 : hazardWalk.detour(state.z));
       dx = clamp((targetX - state.x) * 0.9, -1.4, 1.4);
       dy = -1;
       yaw = 0;
@@ -1722,7 +1978,12 @@ function loop(now) {
       air = weathers[weatherEvent],
       want = { x: 0, z: 0 };
     pace =
-      air.speed * terrainSpeed(state.z, state.x - pathX(state.z)) * footing;
+      air.speed *
+      terrainSpeed(
+        state.z,
+        state.x - trackX(state.z, onBranch(state.x, state.z)),
+      ) *
+      footing;
     if (mag > 0.12) {
       if (photoMode.open) photoMode.close();
       moving = true;
@@ -1781,7 +2042,8 @@ function loop(now) {
       slide.z = clamp((state.z - from.z) / dt, -9, 9);
     }
     const stuck = auto && hit && from.z - state.z < 1.2 * dt;
-    if (stuck && blockedFor <= 0) side = state.x >= pathX(state.z) ? -1 : 1;
+    if (stuck && blockedFor <= 0)
+      side = state.x >= trackX(state.z, state.branch) ? -1 : 1;
     blockedFor = stuck
       ? blockedFor + dt
       : Math.max(0, Math.min(0.7, blockedFor) - dt);
@@ -1839,9 +2101,11 @@ function loop(now) {
     }
     if (state.filling) taskMessage(tryTask(state, trail.near(state), dt));
     state.best = Math.min(state.best, state.z);
+    forkStep();
     let next = stages.findLastIndex((s) => state.best <= s.z + 2);
     if (next > state.stage) {
       state.stage = next;
+      reachStage(next);
       tell("抵達 " + stages[next].name);
       if (next === 1) setWeather("fog");
       else if (next === 2) setWeather("rain");
@@ -2007,7 +2271,7 @@ function loop(now) {
       ? "E · 營地休息"
       : Math.hypot(state.x - summitX, state.z - summitZ) < 7
         ? "E · 登頂紀念"
-        : "";
+        : (FORK_TEXT[forkSpot()?.kind]?.[0] ?? "");
   const near = trail.near(state);
   if (near)
     hint = state.filling

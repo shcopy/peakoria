@@ -1,61 +1,246 @@
 // Where everything stands on the mountain. Every other module reads positions from here.
 // z falls from START to SUMMIT along the trail; side is metres from its centre.
-export const ROUTE = 2; // Raise when the layout changes, so old saves and times are told apart.
-export const START = 160;
-export const SUMMIT = -1340;
-export const pathX = (z) =>
-  Math.sin((160 - z) * 0.028) * 17 + Math.sin((160 - z) * 0.061) * 5;
+// There are two mountains; the page picks one before anything is built.
 
-export const edges = { snow: -590, lava: -770, bridge: -945, star: -1130 };
+export const MOUNTAINS = [
+  {
+    key: "main",
+    name: "峰境主峰",
+    line: "雲海星台線",
+    route: 2, // Raise when the layout changes, so old saves and times are told apart.
+    start: 160,
+    summit: -1340,
+    pathX: (z) =>
+      Math.sin((160 - z) * 0.028) * 17 + Math.sin((160 - z) * 0.061) * 5,
+    edges: { snow: -590, lava: -770, bridge: -945, star: -1130 },
+    stages: [
+      ["登山口", 160, "前往迷霧森林", "沿著山徑與黃色路標前進。"],
+      ["迷霧森林", 40, "穿越瀑布峽谷", "注意視野，跟隨山徑。"],
+      ["瀑布峽谷", -90, "挑戰絕壁山徑", "穿越木橋，過橋後有溪谷營地。"],
+      ["絕壁山徑", -230, "前往高山營地", "坡度提高，記得補充體力。"],
+      ["高山營地", -375, "前往雲海平台", "前方岔路：雲海步道或雲杉林道。"],
+      ["雲海平台", -520, "穿越冰晶雪原", "在營地補給後再進雪原。"],
+      ["冰晶雪原", -600, "闖過熔岩峽谷", "藍色冰面又快又滑，提早轉向。"],
+      ["熔岩峽谷", -775, "走上風之天橋", "整排火口會同時噴發，等熄滅再衝。"],
+      ["風之天橋", -950, "尋找星空神殿", "側風會推人，偏離橋面會變慢。"],
+      ["星空神殿", -1140, "登上天頂星台", "最後一處營地，跟著星燈前進。"],
+      ["天頂星台", -1340, "抵達山頂！", "與三角點互動完成登頂。"],
+    ],
+    camps: [
+      [-165, "溪谷營地", 0x6fae6a],
+      [-375, "高山營地", 0xe1a74d],
+      [-520, "雲海平台營地", 0x4f9fc4],
+      [-752, "冰原營地", 0xd9694f],
+      [-1150, "星空營地", 0x9b7fe0],
+    ],
+    bridges: [
+      [-82, -104],
+      [-952, -1124],
+    ],
+    ice: [
+      [-610, -632],
+      [-650, -674],
+      [-704, -730],
+    ],
+    tasks: [
+      [96, 1],
+      [-30, -1],
+      [-262, 1],
+      [-375, -1],
+      [-690, -1],
+      [-862, 1],
+      [-1040, -1],
+      [-1255, 1],
+    ],
+    fork: {
+      from: -392,
+      to: -505,
+      side: -1,
+      main: "雲海步道",
+      branch: "雲杉林道",
+      mainNote: "較直，有泥沼與陷阱",
+      branchNote: "繞一點路，有山泉和觀景台",
+    },
+    badges: [
+      132, 60, -60, -185, -300, -430, -560, -640, -800, -980, -1085, -1285,
+    ],
+    rivals: [118, -50, -330, -601, -778, -1010, -1200],
+    vents: [
+      [-786, 1.1],
+      [-797, -1],
+      [-808, 0],
+      [-818, "row"],
+      [-829, 1.2],
+      [-839, -1.1],
+      [-849, "row"],
+      [-874, 0],
+      [-884, "row"],
+      [-894, 1],
+      [-904, -1.2],
+      [-914, "row"],
+      [-922, "row"],
+      [-933, 0.2],
+    ],
+  },
+  {
+    key: "south",
+    name: "南峰",
+    line: "星湖夕照線",
+    route: 3,
+    start: 160,
+    summit: -1040,
+    pathX: (z) =>
+      -Math.sin((160 - z) * 0.023) * 19 + Math.sin((160 - z) * 0.072) * 4,
+    edges: { snow: -330, lava: -500, bridge: -655, star: -830 },
+    stages: [
+      ["南峰登山口", 160, "走進竹林步道", "南峰比主峰短，但更陡、更熱鬧。"],
+      ["竹林步道", 60, "前往雙瀑溪谷", "竹林裡的動物很多，小心食物被搶。"],
+      ["雙瀑溪谷", -40, "登上杜鵑稜線", "過了木橋就是溪畔營地。"],
+      ["杜鵑稜線", -150, "前往星湖營地", "前方岔路：稜線捷徑或湖畔步道。"],
+      ["星湖營地", -275, "爬上霧凇坡", "按 E 使用營地補給。"],
+      ["霧凇坡", -335, "穿越銀杉雪谷", "雪地變滑，體力消耗變快。"],
+      ["銀杉雪谷", -420, "走過火口原", "冰面又快又滑，提早轉向。"],
+      ["火口原", -505, "走上夕照雲橋", "火口一排排噴發，抓空檔衝過去。"],
+      ["夕照雲橋", -660, "尋找星湖神殿", "長橋上側風很強。"],
+      ["星湖神殿", -835, "登上南峰頂", "最後一處營地，跟著星燈前進。"],
+      ["南峰頂", -1040, "抵達山頂！", "與三角點互動完成登頂。"],
+    ],
+    camps: [
+      [-95, "溪畔營地", 0x6fae6a],
+      [-275, "星湖營地", 0xe1a74d],
+      [-470, "雪谷營地", 0x4f9fc4],
+      [-845, "星湖之頂營地", 0x9b7fe0],
+    ],
+    bridges: [
+      [-30, -50],
+      [-662, -822],
+    ],
+    ice: [
+      [-430, -450],
+      [-478, -494],
+    ],
+    tasks: [
+      [104, 1],
+      [12, -1],
+      [-120, 1],
+      [-275, -1],
+      [-390, -1],
+      [-585, 1],
+      [-740, -1],
+      [-960, 1],
+    ],
+    fork: {
+      from: -160,
+      to: -262,
+      side: 1,
+      main: "湖畔步道",
+      branch: "稜線捷徑",
+      mainNote: "沿湖慢慢走，有泥沼與陷阱",
+      branchNote: "風大但有山泉和觀景台",
+    },
+    badges: [
+      136, 70, -15, -110, -210, -310, -400, -455, -560, -700, -900, -1000,
+    ],
+    rivals: [120, -60, -230, -410, -560, -760, -950],
+    vents: [
+      [-512, -1],
+      [-522, 1.1],
+      [-532, "row"],
+      [-545, 0],
+      [-556, "row"],
+      [-568, -1.2],
+      [-596, "row"],
+      [-608, 1],
+      [-619, "row"],
+      [-630, -0.6],
+      [-640, "row"],
+    ],
+  },
+];
+
+const PICK = "peakoria-mountain";
+let picked = 0;
+try {
+  if (globalThis.localStorage?.getItem(PICK) === "south") picked = 1;
+} catch {}
+export const MOUNTAIN = MOUNTAINS[picked];
+// Saves the choice; the page reloads so everything is rebuilt for that mountain.
+export function chooseMountain(key) {
+  try {
+    globalThis.localStorage?.setItem(PICK, key);
+  } catch {}
+}
+// Each mountain keeps its own journey, handbook and leaderboard.
+export const storeKey = (base) =>
+  picked === 0 ? base : base.replace("-v1", "") + "-" + MOUNTAIN.key;
+
+export const ROUTE = MOUNTAIN.route;
+export const START = MOUNTAIN.start;
+export const SUMMIT = MOUNTAIN.summit;
+export const pathX = MOUNTAIN.pathX;
+
+export const edges = MOUNTAIN.edges;
 const order = Object.entries(edges);
 export const zoneAt = (z) =>
   order.findLast(([, start]) => z <= start)?.[0] ?? "forest";
 
-export const stages = [
-  ["登山口", START, "前往迷霧森林", "沿著山徑與黃色路標前進。"],
-  ["迷霧森林", 40, "穿越瀑布峽谷", "注意視野，跟隨山徑。"],
-  ["瀑布峽谷", -90, "挑戰絕壁山徑", "穿越木橋，過橋後有溪谷營地。"],
-  ["絕壁山徑", -230, "前往高山營地", "坡度提高，記得補充體力。"],
-  ["高山營地", -375, "前往雲海平台", "按 E 使用營地補給。"],
-  ["雲海平台", -520, "穿越冰晶雪原", "在營地補給後再進雪原。"],
-  ["冰晶雪原", -600, "闖過熔岩峽谷", "藍色冰面又快又滑，提早轉向。"],
-  ["熔岩峽谷", -775, "走上風之天橋", "整排火口會同時噴發，等熄滅再衝。"],
-  ["風之天橋", -950, "尋找星空神殿", "側風會推人，偏離橋面會變慢。"],
-  ["星空神殿", -1140, "登上天頂星台", "最後一處營地，跟著星燈前進。"],
-  ["天頂星台", SUMMIT, "抵達山頂！", "與三角點互動完成登頂。"],
-].map(([name, z, next, desc]) => ({ name, z, next, desc }));
+export const stages = MOUNTAIN.stages.map(([name, z, next, desc]) => ({
+  name,
+  z,
+  next,
+  desc,
+}));
 
-export const CAMPS = [
-  { z: -165, name: "溪谷營地", color: 0x6fae6a },
-  { z: -375, name: "高山營地", color: 0xe1a74d },
-  { z: -520, name: "雲海平台營地", color: 0x4f9fc4 },
-  { z: -752, name: "冰原營地", color: 0xd9694f },
-  { z: -1150, name: "星空營地", color: 0x9b7fe0 },
-];
+export const CAMPS = MOUNTAIN.camps.map(([z, name, color]) => ({
+  z,
+  name,
+  color,
+}));
 // Planked stretches, from the lower end to the upper end.
-export const bridges = [
-  [-82, -104],
-  [-952, -1124],
-];
+export const bridges = MOUNTAIN.bridges;
 export const onBridge = (z) => bridges.some(([a, b]) => z <= a && z >= b);
 // Slick blue ice inside the snow field.
-export const iceSheets = [
-  [-610, -632],
-  [-650, -674],
-  [-704, -730],
-];
+export const iceSheets = MOUNTAIN.ice;
 export const onSheet = (z) => iceSheets.some(([a, b]) => z <= a && z >= b);
 
-export const taskSpots = [
-  [96, 1],
-  [-30, -1],
-  [-262, 1],
-  [CAMPS[1].z, -1],
-  [-690, -1],
-  [-862, 1],
-  [-1040, -1],
-  [-1255, 1],
-].map(([z, side]) => ({ z, side }));
+export const taskSpots = MOUNTAIN.tasks.map(([z, side]) => ({ z, side }));
+
+// The fork: a second track leaves the trail at `from` and joins it again at `to`.
+export const FORK = MOUNTAIN.fork;
+const WIDE = 14;
+export const forkAt = (z) => z < FORK.from && z > FORK.to;
+const smooth = (a, b, t) => {
+  const k = Math.min(1, Math.max(0, (t - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+};
+// How far the side track is from the trail at z, signed.
+export const forkOffset = (z) => {
+  if (!forkAt(z)) return 0;
+  const t = (FORK.from - z) / (FORK.from - FORK.to);
+  return FORK.side * WIDE * smooth(0, 0.28, t) * smooth(1, 0.72, t);
+};
+export const branchX = (z) => pathX(z) + forkOffset(z);
+// Distance from a point to the nearest walkable track.
+export const trackGap = (x, z) => {
+  const main = Math.abs(x - pathX(z));
+  return forkAt(z) ? Math.min(main, Math.abs(x - branchX(z))) : main;
+};
+// True when the side track is the nearer one at this point.
+export const onBranch = (x, z) =>
+  forkAt(z) &&
+  Math.abs(forkOffset(z)) > 3 &&
+  Math.abs(x - branchX(z)) < Math.abs(x - pathX(z));
+// The centre of the track this hiker walks on.
+export const trackX = (z, branch) => (branch ? branchX(z) : pathX(z));
+// The spring and the lookout along the side track.
+export const forkStops = [
+  { kind: "spring", t: 0.42 },
+  { kind: "lookout", t: 0.62 },
+].map(({ kind, t }) => {
+  const z = FORK.from - (FORK.from - FORK.to) * t;
+  // On the right, where the phone screen leaves the view open.
+  return { kind, z, x: branchX(z) + 2.2 };
+});
 
 // Places things one after another, moving each uphill until it has room.
 const taken = [];
@@ -71,6 +256,7 @@ function settle(z, gap, reach = 12) {
 }
 for (const { z } of taskSpots) taken.push({ z, gap: 4.4 });
 for (const { z } of CAMPS) taken.push({ z, gap: 2 });
+const span = START - SUMMIT;
 
 const herd = [
   "梅花鹿 猴子",
@@ -89,34 +275,15 @@ export const encounters = herd.map((name, i) => {
     taken.push({ z, gap: 2.4 });
     return [name, z];
   }
-  return [name, settle(140 - ((i - 2) * 1455) / (herd.length - 3), 2.4)];
+  return [name, settle(140 - ((i - 2) * (span - 45)) / (herd.length - 3), 2.4)];
 });
 
-export const badges = [
-  132, 60, -60, -185, -300, -430, -560, -640, -800, -980, -1085, -1285,
-].map((z) => settle(z, 1));
-export const rivalSpots = [118, -50, -330, -601, -778, -1010, -1200].map((z) =>
-  settle(z, 1.2),
-);
+export const badges = MOUNTAIN.badges.map((z) => settle(z, 1));
+export const rivalSpots = MOUNTAIN.rivals.map((z) => settle(z, 1.2));
 
 // Vents: lone ones to walk around, and full rows that must be timed.
 export const vents = [];
-for (const [z, kind] of [
-  [-786, 1.1],
-  [-797, -1],
-  [-808, 0],
-  [-818, "row"],
-  [-829, 1.2],
-  [-839, -1.1],
-  [-849, "row"],
-  [-874, 0],
-  [-884, "row"],
-  [-894, 1],
-  [-904, -1.2],
-  [-914, "row"],
-  [-922, "row"],
-  [-933, 0.2],
-])
+for (const [z, kind] of MOUNTAIN.vents)
   for (const side of kind === "row" ? [-2.3, 0, 2.3] : [kind])
     vents.push({ z, side, phase: (-z * 0.37) % 3.6, row: kind === "row" });
 
@@ -167,6 +334,8 @@ export function carryZ(z) {
 // Moves a saved journey to the matching place on this route.
 export function carrySave(s) {
   if (!s || s.route === ROUTE) return s;
+  // Only the main peak ever had another layout.
+  if (picked !== 0) return null;
   const num = (v, d) => (Number.isFinite(v) ? v : d);
   const z = carryZ(num(s.z, START)),
     best = Math.min(z, carryZ(num(s.best, START)));

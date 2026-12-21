@@ -11,7 +11,7 @@ import {
   listRooms,
   reasons,
 } from "./online.js";
-import { stages } from "./world.js";
+import { stages, MOUNTAINS, MOUNTAIN, chooseMountain } from "./world.js";
 import { hiker, colors } from "./hiker.js";
 import { heroPicker } from "./hero-ui.js";
 import { sexMark } from "./heroes.js";
@@ -32,6 +32,7 @@ export function createTeam({
   back,
   play,
   hasSave,
+  reached = () => 0,
   exitParty,
   openBook,
   openHero,
@@ -178,7 +179,7 @@ export function createTeam({
     if (!rooms) return note("目前連不上多人伺服器，稍後會自動再試。");
     if (!rooms.length)
       return note("現在沒有公開房間。開一間公開房間，讓大家找到你！");
-    for (const { code, host, count, stage } of rooms) {
+    for (const { code, host, count, stage, route } of rooms) {
       const b = document.createElement("button"),
         who = document.createElement("span"),
         name = document.createElement("b"),
@@ -186,10 +187,16 @@ export function createTeam({
         size = document.createElement("em");
       b.type = "button";
       name.textContent = host + " 的隊伍";
-      where.textContent = "目前在 " + (stages[stage] ?? stages[0]).name;
+      const peak = MOUNTAINS.find((m) => m.route === route) ?? MOUNTAINS[0],
+        here = peak === MOUNTAIN;
+      where.textContent =
+        (here ? "" : peak.name + " · ") +
+        "目前在 " +
+        (peak.stages[stage] ?? peak.stages[0])[0];
       size.textContent =
         count >= CAPACITY ? "已滿" : count + " / " + CAPACITY + "  加入";
       b.disabled = count >= CAPACITY;
+      if (!here) size.textContent = "另一座山";
       b.onclick = () =>
         $("teamForm").dispatchEvent(new CustomEvent("pick", { detail: code }));
       who.append(name, where);
@@ -356,13 +363,51 @@ export function createTeam({
     if (location.hash.startsWith("#room="))
       history.replaceState(null, "", location.pathname);
   }
-  function startMenu(c) {
+  // Lists the stages reached before, to start a practice climb from one.
+  function stageMenu(c) {
     c.innerHTML =
-      '<div class="wordmark"><i></i> P E A K O R I A <i></i></div><h1>峰境物語</h1><p>穿過霧林，完成巡山任務，和夥伴一起登頂。</p><div class="startActions"><button class="primary" id="multiStart">多人登山</button><button class="secondary" id="begin">單人登山</button></div>' +
+      "<div class='stagePick'><h2>選擇起點 · " +
+      MOUNTAIN.name +
+      "</h2><p>可從走到過的關卡出發，補給全滿。從登山口以外出發是練習登頂，不列入成績與排行榜。</p><div class='stageList'></div><button class='plain' id='stageBack'>返回</button></div>";
+    const list = c.querySelector(".stageList");
+    stages
+      .slice(0, Math.min(reached(), stages.length - 2) + 1)
+      .forEach((s, i) => {
+        const b = document.createElement("button");
+        b.className = i ? "secondary" : "primary";
+        b.textContent = String(i + 1).padStart(2, "0") + " " + s.name;
+        b.onclick = () => play(false, i);
+        list.append(b);
+      });
+    $("stageBack").onclick = () => startMenu(c);
+  }
+  function startMenu(c) {
+    const length = (m) => (m.start - m.summit).toLocaleString("en-US") + " m";
+    c.innerHTML =
+      '<div class="wordmark"><i></i> P E A K O R I A <i></i></div><h1>峰境物語</h1><p>穿過霧林，完成巡山任務，和夥伴一起登頂。</p><div class="peaks">' +
+      MOUNTAINS.map(
+        (m) =>
+          "<button data-m='" +
+          m.key +
+          "'" +
+          (m === MOUNTAIN ? " class='on'" : "") +
+          "><b>" +
+          m.name +
+          "</b><small>" +
+          m.line +
+          " · " +
+          length(m) +
+          "</small></button>",
+      ).join("") +
+      '</div><div class="startActions"><button class="primary" id="multiStart">多人登山</button><button class="secondary" id="begin">單人登山</button></div>' +
       (hasSave()
         ? '<button class="plain" id="resumeSaved">繼續上次旅程</button>'
         : "") +
-      '<div class="startLinks"><button class="plain" id="startHero">選擇角色</button><button class="plain" id="startBook">登山手冊</button></div><button class="plain" id="openRooms" hidden></button>';
+      '<div class="startLinks">' +
+      (reached() > 0
+        ? '<button class="plain" id="pickStage">選擇起點</button>'
+        : "") +
+      '<button class="plain" id="startHero">選擇角色</button><button class="plain" id="startBook">登山手冊</button></div><button class="plain" id="openRooms" hidden></button>';
     const link = $("openRooms");
     link.onclick = showParty;
     listRooms().then((rooms) => {
@@ -372,6 +417,13 @@ export function createTeam({
       link.hidden = false;
     });
     $("startHero").onclick = openHero;
+    if ($("pickStage")) $("pickStage").onclick = () => stageMenu(c);
+    for (const b of c.querySelectorAll(".peaks button"))
+      b.onclick = () => {
+        if (b.dataset.m === MOUNTAIN.key) return;
+        chooseMountain(b.dataset.m);
+        location.reload();
+      };
     $("startBook").onclick = openBook;
     $("begin").onclick = () => play(false);
     $("multiStart").onclick = showParty;

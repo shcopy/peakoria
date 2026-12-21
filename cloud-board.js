@@ -2,6 +2,7 @@
 import { ROOMS_URL } from "./online.js";
 import { cleanName } from "./protocol.js";
 import { makeToken, tokenId } from "./board.js";
+import { ROUTE } from "./route.js";
 
 const KEY = "peakoria-board-token",
   SHARE = "peakoria-board-share";
@@ -49,7 +50,7 @@ export const cached = () => cache;
 export async function loadBoard(get = fetch) {
   try {
     await ready;
-    const res = await get(ROOMS_URL + "/board", {
+    const res = await get(ROOMS_URL + "/board?route=" + ROUTE, {
       signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) return null;

@@ -1,7 +1,15 @@
 import { DurableObject } from "cloudflare:workers";
 import { validCode } from "../protocol.js";
 import { Room, tidy, ranked } from "./room.js";
-import { addEntry, cleanEntry, publicBoard, tokenId, GAP } from "../board.js";
+import {
+  addEntry,
+  boardKey,
+  cleanEntry,
+  publicBoard,
+  tokenId,
+  GAP,
+} from "../board.js";
+import { MOUNTAINS } from "../route.js";
 
 // Only pages from this same site may open a room.
 function sameSite(request, url) {
@@ -21,7 +29,13 @@ export default {
       return json({ rooms: await env.LOBBY.getByName("lobby").list() });
     if (url.pathname === "/api/board") {
       const board = env.LOBBY.getByName("board");
-      if (request.method === "GET") return json(await board.board());
+      if (request.method === "GET") {
+        const route =
+          Number(url.searchParams.get("route")) || MOUNTAINS[0].route;
+        if (!MOUNTAINS.some((m) => m.route === route))
+          return json({ error: "invalid" }, 400);
+        return json(await board.board(route));
+      }
       if (request.method !== "POST") return json({ error: "not allowed" }, 405);
       if (!sameSite(request, url)) return json({ error: "forbidden" }, 403);
       let raw = null;
@@ -154,8 +168,8 @@ export class Lobby extends DurableObject {
     return ranked(await this.read());
   }
   // The "board" instance of this class keeps the cloud leaderboard.
-  async board() {
-    return publicBoard(await this.ctx.storage.get("board"));
+  async board(route) {
+    return publicBoard(await this.ctx.storage.get(boardKey(route)));
   }
   async submit(entry) {
     const now = Date.now();
@@ -165,12 +179,9 @@ export class Lobby extends DurableObject {
     if (this.recent.has(entry.token)) return { error: "too soon" };
     this.recent.set(entry.token, now);
     const id = await tokenId(entry.token);
-    const board = addEntry(
-      await this.ctx.storage.get("board"),
-      { ...entry, id },
-      now,
-    );
-    await this.ctx.storage.put("board", board);
+    const key = boardKey(entry.route),
+      board = addEntry(await this.ctx.storage.get(key), { ...entry, id }, now);
+    await this.ctx.storage.put(key, board);
     return publicBoard(board);
   }
 }

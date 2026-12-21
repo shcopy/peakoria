@@ -280,6 +280,16 @@ export const encounters = herd.map((name, i) => {
 
 export const badges = MOUNTAIN.badges.map((z) => settle(z, 1));
 export const rivalSpots = MOUNTAIN.rivals.map((z) => settle(z, 1.2));
+// Other hikers on the trail: some need a hand, some pick a quarrel.
+const moods = ["cramp", "cutter", "thirst", "blocker", "sprain", "litter"];
+export const strangerSpots = [
+  0.06, 0.15, 0.25, 0.35, 0.45, 0.56, 0.67, 0.78, 0.89,
+].map((f, i) => ({
+  id: i,
+  kind: moods[i % moods.length],
+  z: settle(START - span * f, 2.2),
+  side: i % 2 ? -2.3 : 2.3,
+}));
 
 // Vents: lone ones to walk around, and full rows that must be timed.
 export const vents = [];

@@ -49,6 +49,7 @@ import {
   MOUNTAIN,
 } from "./world.js";
 import { createForest } from "./forest.js";
+import { createSocial } from "./social-ui.js";
 import {
   SUPPLIES,
   replenish,
@@ -1011,6 +1012,43 @@ const forest = createForest({
   solids,
   earn: (kind, target) => earn(state, kind, target),
 });
+const social = createSocial({
+  scene,
+  height,
+  pathX,
+  solids,
+  team,
+  player: () => player,
+  state: () => state,
+  tell,
+  save,
+  label: forest.label,
+  mark: forest.mark,
+  popup: forest.popup,
+  sound,
+  earn: (kind, target) => {
+    earn(state, kind, target);
+    book.scored(score(state.interactions));
+  },
+  stop: () => {
+    stopAuto();
+    photoMode.close();
+    forest.close();
+    keys.clear();
+    joy = { x: 0, y: 0 };
+    $("stick").style.transform = "";
+  },
+  canAct: () => playing && !action,
+  // Losing a shoving match pushes the hiker a few steps back down the trail.
+  shove: () => {
+    state.z = Math.min(START + 10, state.z + 2.6);
+  },
+});
+{
+  const forestEvents = team.party.onEvent;
+  team.party.onEvent = (event, id, p) =>
+    social.receive(event, id, p) || forestEvents?.(event, id, p);
+}
 const photoMode = createPhotoMode({
   canOpen: () => playing && !action,
   closeOthers: () => {
@@ -1212,6 +1250,8 @@ function start(use, from = 0) {
   }
   inspector.close();
   forest.reset(use ? saved : null);
+  state.strangers = use ? (saved?.strangers ?? {}) : {};
+  social.reset();
   medals.length = 0;
   state.meals = use ? (saved?.meals ?? 3) : 3;
   if (use) state.task = saved?.task ?? 0;
@@ -1386,6 +1426,7 @@ function interact() {
   }
   const spot = forkSpot();
   if (spot) return useForkSpot(spot);
+  if (social.open()) return;
   const camp = campNear();
   if (camp >= 0) {
     restAt(camp);
@@ -1483,6 +1524,7 @@ function photo() {
 }
 document.addEventListener("keydown", (e) => {
   if (e.isComposing) return;
+  if (playing && social.handleKey(e)) return;
   if (playing && forest.handleKey(e)) return;
   if (["INPUT", "SELECT"].includes(e.target.tagName) && e.code !== "Escape")
     return;
@@ -1973,7 +2015,7 @@ function loop(now) {
         interact();
       }
     }
-    let mag = action ? 0 : Math.hypot(dx, dy);
+    let mag = action || social.busy() ? 0 : Math.hypot(dx, dy);
     const zone = zoneAt(state.z),
       air = weathers[weatherEvent],
       want = { x: 0, z: 0 };
@@ -2271,7 +2313,7 @@ function loop(now) {
       ? "E · 營地休息"
       : Math.hypot(state.x - summitX, state.z - summitZ) < 7
         ? "E · 登頂紀念"
-        : (FORK_TEXT[forkSpot()?.kind]?.[0] ?? "");
+        : (FORK_TEXT[forkSpot()?.kind]?.[0] ?? social.hint());
   const near = trail.near(state);
   if (near)
     hint = state.filling
@@ -2280,7 +2322,7 @@ function loop(now) {
         Math.min(100, Math.floor(state.fill * 50)) +
         "%"
       : "E · " + stops[state.task].verb;
-  if (action) hint = "";
+  if (action || social.busy()) hint = "";
   $("timing").hidden = !(
     playing &&
     near &&
@@ -2305,6 +2347,7 @@ function loop(now) {
   camera.updateMatrixWorld();
   team.frame(dt);
   forest.frame(now, dt);
+  social.frame(now, dt);
   inspector.frame();
   showMedal(now);
   sound.frame(dt, {

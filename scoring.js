@@ -12,6 +12,10 @@ export const rules = [
   { kind: "scatter", target: "win", label: "猜中搶食冠軍", points: 30 },
   { kind: "raid", target: "keep", label: "守住食物", points: 10 },
   { kind: "raid", target: "recover", label: "搶回食物", points: 25 },
+  { kind: "help", target: "stranger", label: "幫助路過山友", points: 20 },
+  { kind: "help", target: "peer", label: "幫助隊友", points: 20 },
+  { kind: "calm", target: "stranger", label: "化解爭執", points: 25 },
+  { kind: "push", target: "win", label: "推擠角力獲勝", points: 30 },
 ];
 export const BERRY_STAMINA = 10;
 const maxCount = 1000000;

@@ -963,6 +963,8 @@ export function createForest({
       mark(ring, { position: item }, item.h + 0.35, "▼");
     },
     popup,
+    label,
+    mark,
     bodies,
     inFrame,
     guide,

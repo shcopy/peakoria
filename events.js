@@ -1,5 +1,6 @@
 // Room events are transient. One packet may arrive via both local tabs and WebRTC.
 import { SUMMIT, encounters } from "./route.js";
+import { SOCIAL, validSocial } from "./social.js";
 export const RANGE = 14;
 export { encounters };
 export const zodiac = [
@@ -42,6 +43,7 @@ export function validEvent(e) {
       e.seed >= 0 &&
       e.seed < 1e6
     );
+  if (SOCIAL.includes(e.kind)) return validSocial(e);
   if (!["toss", "feed", "smash"].includes(e.kind)) return false;
   if (e.target === "animal")
     return Number.isInteger(e.id) && e.id >= 0 && e.id < encounters.length;

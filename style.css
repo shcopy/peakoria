@@ -2154,3 +2154,128 @@ body:has(#roomstrip:not([hidden])) .map {
   letter-spacing: 0.02em;
   margin-bottom: 10px;
 }
+#social {
+  position: absolute;
+  left: 50%;
+  bottom: 150px;
+  transform: translateX(-50%);
+  width: min(360px, 92vw);
+  padding: 12px 14px 14px;
+  background: #1c2d27f2;
+  border: 1px solid #f0c66999;
+  border-radius: 16px;
+  color: #fff;
+  z-index: 25;
+}
+#social[hidden],
+#pushMeter[hidden] {
+  display: none;
+}
+#social header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #ffe6ab;
+  font-size: 16px;
+}
+#social header button {
+  background: none;
+  border: 0;
+  color: #fff;
+  font-size: 22px;
+  cursor: pointer;
+}
+#social p {
+  margin: 6px 0 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+#social .choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+#social .choices button {
+  padding: 10px 6px;
+  border: 1px solid #ffffff40;
+  border-radius: 11px;
+  background: #ffffff14;
+  color: inherit;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#social .choices button:disabled {
+  opacity: 0.4;
+}
+#pushMeter {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  transform: translate(-50%, -50%);
+  width: min(320px, 86vw);
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+  text-align: center;
+  background: #3a1f12ee;
+  border: 2px solid #f0a24b;
+  border-radius: 18px;
+  color: #ffe9c9;
+  z-index: 26;
+}
+#pushMeter .bar {
+  position: relative;
+  height: 14px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #d9614a, #f3e3b3 50%, #6fc46a);
+}
+#pushMeter .bar i {
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 8px;
+  height: 24px;
+  margin-left: -4px;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 0 6px #000a;
+  transition: left 0.12s;
+}
+#pushMeter button {
+  padding: 16px;
+  border: 0;
+  border-radius: 14px;
+  background: #f0a24b;
+  color: #3a1f12;
+  font-size: 24px;
+  font-weight: 900;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+#pushMeter button.hit {
+  animation: pushHit 0.12s;
+}
+@keyframes pushHit {
+  50% {
+    transform: scale(0.93);
+  }
+}
+#forestLabels .talk {
+  max-width: 210px;
+  white-space: normal;
+  background: #fffdf3f0;
+  color: #2a2a22;
+  border-color: #d8c79a;
+  font-size: 12.5px;
+}
+#forestLabels .talk.grump {
+  background: #ffe3dcf0;
+  border-color: #e0846e;
+}
+#forestLabels .talk.own {
+  background: #e5f6ffef;
+  border-color: #8cc4e0;
+}

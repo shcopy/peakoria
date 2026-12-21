@@ -1203,7 +1203,7 @@ body:has(#roomstrip:not([hidden])) .map {
 #wildHint:empty {
   display: none;
 }
-#forestLabels span {
+#forestLabels > span {
   position: absolute;
   transform: translate(-50%, -100%);
   background: #132f24dc;
@@ -2278,4 +2278,38 @@ body:has(#roomstrip:not([hidden])) .map {
 #forestLabels .talk.own {
   background: #e5f6ffef;
   border-color: #8cc4e0;
+}
+#forestLabels .beast {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 3px 8px 5px;
+  font-size: 12px;
+  line-height: 1.15;
+}
+#forestLabels .beast .hp,
+#forestLabels .beast .sat {
+  position: static;
+  transform: none;
+  border: 0;
+  padding: 0;
+}
+#forestLabels .beast .hp {
+  background: none;
+  font-size: 9px;
+  letter-spacing: -1px;
+}
+#forestLabels .beast .sat {
+  position: relative;
+  width: 58px;
+  height: 6px;
+  border-radius: 99px;
+  background: #ffffff33;
+  overflow: hidden;
+}
+#forestLabels .beast .sat i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #f6c453, #7ed66b);
+  border-radius: 99px;
 }

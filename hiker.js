@@ -412,6 +412,19 @@ export function hiker(color = 0, hero = 0, sex = 2) {
     hip.position.y -= 0.12 * w;
     torso.rotation.x -= 0.22 * w;
   };
+  // Tiredness from 0 (fresh) to 1 (spent): panting, hunched shoulders, heavy arms.
+  root.userData.tire = (t, level) => {
+    if (level <= 0) return;
+    const breath = Math.sin(t * (5 + 7 * level));
+    torso.rotation.x += 0.1 + 0.32 * level + 0.07 * level * breath;
+    torso.scale.set(1 + 0.03 * level * breath, 1, 1 + 0.03 * level * breath);
+    head.rotation.x = 0.2 * level + 0.12 * level * breath;
+    hip.position.y -= 0.04 * level;
+    for (const { arm, elbow } of arms) {
+      arm.rotation.x *= 1 - 0.35 * level;
+      elbow.rotation.x *= 1 - 0.3 * level;
+    }
+  };
   root.userData.strike = (id, t) =>
     strike({ hip, torso, head, legs, arms }, id, t);
   root.userData.animate = (
@@ -430,6 +443,8 @@ export function hiker(color = 0, hero = 0, sex = 2) {
     const stride = Math.sin(phase) * walk;
     torso.rotation.z = 0;
     head.rotation.z = 0;
+    head.rotation.x = 0;
+    torso.scale.set(1, 1, 1);
     torso.rotation.x = -0.09 - 0.05 * walk;
     torso.rotation.y = stride * 0.125;
     hip.position.y = 0.95 + 0.034 * Math.abs(stride);

@@ -55,7 +55,7 @@ test("spawn has accessible fruit and wildlife, berries regrow and animals react 
   );
   const deer = wild.animals[0],
     patch = wild.patches[0];
-  assert.equal(new Set(wild.animals.map((a) => a.name)).size, 25);
+  assert.equal(new Set(wild.animals.map((a) => a.name)).size, 21);
   assert.ok(distance(patch, player) <= 4 && distance(deer, player) < RANGE);
   patch.ready = 15000;
   deer.kind = "feed";
@@ -185,19 +185,25 @@ test("the received berry reaches the mouth before the hand lowers", () => {
 });
 
 import { zodiac } from "./events.js";
-import { favorites, makeFruit, juice } from "./fruit.js";
+import { favorites, makeFruit, juice, MEAT } from "./fruit.js";
 import { Box3 } from "three";
-test("all 25 species have matching fruit models", () => {
+test("every animal on the trail eats what it eats in the wild", () => {
   const names = new Set(encounters.map(([name]) => name));
   assert.equal(new Set(zodiac).size, 12);
-  assert.equal(names.size, 25);
+  assert.equal(names.size, 21);
   assert.ok(zodiac.every((n) => names.has(n)));
-  assert.deepEqual(new Set(Object.keys(favorites)), names);
+  // Each one either has a fruit or is a meat eater, never both.
+  for (const n of names)
+    assert.notEqual(Object.hasOwn(favorites, n), Object.hasOwn(MEAT, n), n);
+  for (const n of ["老虎", "青蛇", "企鵝", "貓頭鷹"]) assert.ok(MEAT[n], n);
+  assert.equal(favorites["北極熊"], "藍莓");
+  assert.equal(favorites["陸龜"], "百香果");
   assert.equal(favorites["猴子"], "香蕉");
   assert.equal(favorites["馬"], "蘋果");
   assert.equal(favorites["東方神龍"], "火龍果");
-  const fruitNames = new Set(Object.values(favorites));
+  const fruitNames = new Set(Object.keys(juice));
   assert.equal(fruitNames.size, 21);
+  for (const f of Object.values(favorites)) assert.ok(fruitNames.has(f), f);
   for (const fruit of fruitNames) {
     assert.ok(juice[fruit] !== undefined, fruit);
     const g = makeFruit(fruit);

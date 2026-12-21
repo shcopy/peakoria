@@ -58,6 +58,8 @@ export function pinecone() {
 }
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const AWAY = 60000;
+// Five pinecone hits send an animal away; feeding fills its contentment.
+export const HP = 5;
 const FLEE = 1300,
   RETURN = 800;
 // True while a scared animal is gone from the trail.
@@ -92,6 +94,8 @@ export function createWildlife(scene, pathX, height) {
         ...modelFor(root, name),
         base: root.scale.x,
         until: 0,
+        hp: HP,
+        sat: 0,
       };
     });
   // A pinecone hit sends the animal running; it comes back about a minute later.
@@ -116,6 +120,7 @@ export function createWildlife(scene, pathX, height) {
       age = now - g.start;
     if (age > AWAY + RETURN) {
       a.gone = null;
+      a.hp = HP;
       a.root.scale.setScalar(a.base);
       return false;
     }

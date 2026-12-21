@@ -12,8 +12,7 @@ export const raiders = {
   老鼠: { wants: "meals", speed: 5.5 },
   熊貓: { wants: "meals", speed: 5.2 },
   企鵝: { wants: "meals", speed: 5 },
-  無尾熊: { wants: "berries", speed: 5 },
-  貓頭鷹: { wants: "berries", speed: 5.8 },
+  野兔: { wants: "berries", speed: 6 },
 };
 export const foodName = { berries: "水果", meals: "飯糰" };
 export const LIMIT = { notice: 1200, chase: 7500, flee: 8500, home: 6000 };

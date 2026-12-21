@@ -1,4 +1,4 @@
-import { favorites, makeFruit } from "./fruit.js";
+import { favorites, makeFruit, MEAT, eatsFruit } from "./fruit.js";
 import { createCanvasRenderer } from "./fallback.js";
 import { zodiac } from "./events.js";
 import { modelFor } from "./fauna.js";
@@ -14,7 +14,7 @@ import { createBattle, createRivals, SCATTER_COST } from "./battle.js";
 import { describe } from "./inspect.js";
 import { createRaids, foodName, LIMIT } from "./raids.js";
 import { oval, group } from "./fauna.js";
-import { createWildlife, pinecone, distance, away } from "./wildlife.js";
+import { createWildlife, pinecone, distance, away, HP } from "./wildlife.js";
 
 const $ = (id) => document.getElementById(id);
 const chat = $("chatPanel"),
@@ -103,7 +103,9 @@ export function createForest({
       }
       const favorite = document.createElement("span");
       favorite.className = "favorite";
-      favorite.textContent = "♥ " + favorites[name];
+      favorite.textContent = eatsFruit(name)
+        ? "♥ " + favorites[name]
+        : "🍖 肉食：" + MEAT[name];
       card.append(portraits.get(name), title, favorite, hint);
       grid.append(card);
     }
@@ -283,20 +285,28 @@ export function createForest({
     const fruit = selected
       ? peer || rival
         ? "野莓"
-        : favorites[selected.name]
+        : (favorites[selected.name] ?? "")
       : "水果";
     const needsUpdate =
       peer && party.peers.get(selected.id)?.score === undefined;
     for (const kind of ["toss", "feed"]) {
-      const verb = kind === "feed" ? "餵" + fruit : "丟松果";
+      const verb =
+        kind === "feed" ? (fruit ? "餵" + fruit : "肉食・不吃水果") : "丟松果";
       const title =
         verb +
-        (selected && !rival ? " +" + pointsFor(kind, selected.target) : "");
+        (selected && !rival && (kind === "toss" || fruit)
+          ? " +" + pointsFor(kind, selected.target)
+          : "");
       if ($(kind).textContent !== title) $(kind).textContent = title;
     }
     $("toss").disabled = !selected || rival || !s.cones || now < cooldown;
     $("feed").disabled =
-      !selected || rival || !s.berries || now < cooldown || needsUpdate;
+      !selected ||
+      rival ||
+      !s.berries ||
+      now < cooldown ||
+      needsUpdate ||
+      (selected.target === "animal" && !eatsFruit(selected.name));
     $("smash").disabled = !selected || !s.berries || now < cooldown;
     const runners = battle.contenders();
     $("scatter").disabled =
@@ -377,6 +387,11 @@ export function createForest({
       s = state(),
       slot = kind === "feed" ? "berries" : "cones";
     const choice = picked ?? targets().find((o) => o.key === aim.value);
+    const animal = choice?.target === "animal" && wild.animals[choice.id];
+    if (kind === "feed" && animal && !eatsFruit(animal.name))
+      return tell(
+        animal.name + "是肉食動物，野外吃" + MEAT[animal.name] + "，不吃水果",
+      );
     if (
       !canAct() ||
       busy() ||
@@ -472,6 +487,29 @@ export function createForest({
     patchLabels = wild.patches.map(() => label()),
     dangerLabel = label();
   dangerLabel.className = "danger";
+  // Name, health pips and a contentment bar above an animal.
+  function status(el, a) {
+    const key = a.name + a.hp + "/" + a.sat;
+    if (el.dataset.key !== key) {
+      el.dataset.key = key;
+      el.className = "beast";
+      el.innerHTML =
+        "<b></b><span class='hp'></span><span class='sat'><i></i></span>";
+      el.querySelector("b").textContent = a.name;
+      el.querySelector(".hp").textContent =
+        "❤".repeat(a.hp) + "🤍".repeat(HP - a.hp);
+      el.querySelector("i").style.width = a.sat + "%";
+      el.querySelector(".sat").title = "滿意度 " + a.sat + "%";
+      el.querySelector(".sat").dataset.v = a.sat >= 100 ? "😊 滿足" : "";
+    }
+    // mark() only moves it: the text it compares is what the label already says.
+    mark(
+      el,
+      a.root,
+      a.id === 1 && innerWidth < 540 ? -0.2 : a.height + 0.25,
+      el.textContent,
+    );
+  }
   function mark(el, root, y, text) {
     pos.copy(root.position);
     pos.y += y;
@@ -661,7 +699,12 @@ export function createForest({
       sound.cry(animal.name);
       if (f.source === player())
         raided = food ? raids.feed(animal, now) : raids.hit(animal, now);
-      if (!food) wild.scare(animal, now, f.source.position);
+      if (food) animal.sat = Math.min(100, animal.sat + 20);
+      else {
+        animal.hp = Math.max(0, animal.hp - 1);
+        animal.sat = Math.max(0, animal.sat - 10);
+        if (animal.hp <= 0) wild.scare(animal, now, f.source.position);
+      }
     }
     const { points, restored } = resolveImpact(state(), f, player());
     if (points && animal && food && !state().fed.includes(animal.name)) {
@@ -692,9 +735,15 @@ export function createForest({
     } else if (points && raided) save();
     else if (points) {
       const msg = food
-        ? "餵了「" + f.targetName + "」" + f.item.name
+        ? "餵了「" +
+          f.targetName +
+          "」" +
+          f.item.name +
+          (animal ? "，滿意度 " + animal.sat + "%" : "")
         : animal
-          ? animal.name + "被松果嚇跑了！約一分鐘後回來"
+          ? animal.hp > 0
+            ? animal.name + "被松果打中！血量 " + animal.hp + "/" + HP
+            : animal.name + "受不了逃走了！約一分鐘後回來"
           : "松果輕輕碰到" + f.targetName + "！";
       tell(msg + " ＋" + points + " 分");
       save();
@@ -783,6 +832,8 @@ export function createForest({
       a.until = 0;
       a.gone = null;
       a.root.scale.setScalar(a.base);
+      a.hp = HP;
+      a.sat = 0;
     }
     for (const p of wild.patches) p.ready = 0;
     cooldown = 0;
@@ -1037,24 +1088,17 @@ export function createForest({
         }
         const hunting =
           raids.current?.a === a && raids.current.phase !== "home";
-        if (hunting && awake())
+        if (hunting && awake()) {
+          tag.dataset.key = "";
+          tag.className = "";
           mark(
             tag,
             a.root,
             a.height,
             (a.raid && raids.current.carrying ? "💨 " : "❗ ") + a.name,
           );
-        else if (
-          canAct() &&
-          a.until <= now &&
-          distance(a.raid ?? a, state()) <= 10
-        )
-          mark(
-            tag,
-            a.root,
-            a.id === 1 && innerWidth < 540 ? -0.2 : a.height,
-            a.name,
-          );
+        } else if (canAct() && distance(a.raid ?? a, state()) <= 12)
+          status(tag, a);
         else tag.hidden = true;
       }
       // Every bush close by says whether it can be picked now.

@@ -818,6 +818,91 @@ trail.points.forEach(({ x, z }, i) =>
 );
 const environs = createEnvirons(scene, pathX, height, cube, mat, solids);
 const slide = { x: 0, z: 0 };
+// Sweat drops and breath puffs around the hiker's head.
+const drops = [],
+  sweatMat = new THREE.MeshBasicMaterial({
+    color: 0x9fe3ff,
+    transparent: true,
+    opacity: 0.9,
+  }),
+  breathMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+  }),
+  dropGeo = new THREE.SphereGeometry(0.075, 6, 5),
+  puffGeo = new THREE.SphereGeometry(0.17, 8, 6);
+let sweatT = 0,
+  breathT = 0,
+  panted = false;
+function effort(dt, level, zone) {
+  const head = player.position.clone();
+  head.y += 1.95 * player.scale.y;
+  const ahead = new THREE.Vector3(
+    -Math.sin(player.rotation.y),
+    0,
+    -Math.cos(player.rotation.y),
+  );
+  sweatT -= dt;
+  if (level > 0.15 && sweatT <= 0 && playing) {
+    sweatT = 0.5 - 0.38 * level;
+    const side = Math.random() < 0.5 ? -1 : 1,
+      m = new THREE.Mesh(dropGeo, sweatMat.clone());
+    m.scale.set(1, 1.5, 1);
+    m.position
+      .copy(head)
+      .add(
+        new THREE.Vector3(
+          Math.cos(player.rotation.y) * 0.17 * side,
+          0.05,
+          -Math.sin(player.rotation.y) * 0.17 * side,
+        ),
+      );
+    scene.add(m);
+    drops.push({
+      m,
+      v: new THREE.Vector3(side * 0.3, 0.6, 0),
+      age: 0,
+      life: 0.9,
+    });
+  }
+  breathT -= dt;
+  const cold = zone === "snow" || zone === "star" || weatherEvent === "snow";
+  if (level > 0 && cold && breathT <= 0 && playing) {
+    breathT = 0.75 - 0.45 * level;
+    const m = new THREE.Mesh(puffGeo, breathMat.clone());
+    m.position.copy(head).addScaledVector(ahead, 0.35).y -= 0.1;
+    scene.add(m);
+    drops.push({
+      m,
+      v: ahead.clone().multiplyScalar(0.5),
+      age: 0,
+      life: 1.1,
+      puff: true,
+    });
+  }
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i];
+    d.age += dt;
+    if (d.puff) {
+      d.m.scale.setScalar(1 + d.age * 2.4);
+      d.v.y = 0.25;
+    } else d.v.y -= 6 * dt;
+    d.m.position.addScaledVector(d.v, dt);
+    d.m.material.opacity = (d.puff ? 0.55 : 0.9) * (1 - d.age / d.life);
+    if (d.age >= d.life) {
+      scene.remove(d.m);
+      d.m.material.dispose();
+      drops.splice(i, 1);
+    }
+  }
+  // A word the first time the hiker runs short of breath.
+  if (state.st < 25 && !panted && playing) {
+    panted = true;
+    forest.popup("😮‍💨 喘不過氣了！快吃飯糰或休息", "loss");
+  } else if (state.st > 40) panted = false;
+}
 const trailTop = (x, z) => height(x, z) + 0.08;
 const hazardWalk = createHazardWalk(pathX);
 const hazardView = createHazardView(scene, hazardWalk, trailTop, mat);
@@ -2196,6 +2281,10 @@ function loop(now) {
     action,
     state.task === 3,
   );
+  // Low stamina shows: panting, hunched shoulders, sweat and, in the cold, breath.
+  const tired = clamp((60 - state.st) / 50, 0, 1);
+  if (!action && !(photoMode.stance && !moving)) player.userData.tire(t, tired);
+  effort(dt, tired, zoneAt(state.z));
   const trip = (now - stumble) / 520;
   if (trip >= 0 && trip < 1 && !action) player.userData.flinch(trip);
   hazardView.update(state.z, state.elapsed, t);

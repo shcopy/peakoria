@@ -1,4 +1,4 @@
-import { favorites } from "./fruit.js";
+import { favorites, MEAT, eatsFruit } from "./fruit.js";
 import { kinds, FLOOR } from "./hazards.js";
 import { raiders, foodName } from "./raids.js";
 import { stops } from "./adventure.js";
@@ -57,9 +57,10 @@ export function describe(type, d = {}) {
         icon: "🐾",
         title: d.name,
         text:
-          "最愛" +
-          favorites[d.name] +
-          "。餵食 +15 分，丟松果 +5 分，也能打水果大戰。" +
+          (eatsFruit(d.name)
+            ? "最愛" + favorites[d.name] + "。餵越多越滿意，餵食 +15 分。"
+            : "肉食動物，野外吃" + MEAT[d.name] + "，不吃水果。") +
+          "被松果打中會扣血，打五下會逃走，約一分鐘後回來。" +
           (raid ? "⚠ 會搶你的" + foodName[raid.wants] + "。" : "") +
           (d.fed ? " ✓ 已餵過" : " 還沒餵過") +
           (d.shot ? " · 📷 已拍到" : " · 還沒拍到"),

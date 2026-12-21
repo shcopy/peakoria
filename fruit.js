@@ -2,34 +2,40 @@ import * as T from "three";
 import { oval } from "./fauna.js";
 import { moreFruit } from "./fauna-more.js";
 
-// Fictional treats. Both clients derive the fruit from the same animal ID.
+// What each animal eats in real life, as close as the fruit basket allows.
+// Both clients derive the fruit from the same animal ID.
 export const favorites = Object.freeze({
-  猴子: "香蕉",
+  猴子: "香蕉", // macaques eat ripe bananas and figs
   馬: "蘋果",
-  老虎: "西瓜",
-  獅子: "芒果",
   梅花鹿: "蘋果",
-  赤腹松鼠: "野莓",
+  赤腹松鼠: "野莓", // forest berries and seeds
   野兔: "草莓",
   老鼠: "葡萄",
-  水牛: "水梨",
-  東方神龍: "火龍果",
-  青蛇: "奇異果",
+  水牛: "西瓜", // farm buffalo get melon rinds
   綿羊: "水梨",
   公雞: "葡萄",
-  山犬: "西瓜",
-  野豬: "水蜜桃",
-  熊貓: "哈密瓜",
-  狐狸: "藍莓",
-  企鵝: "荔枝",
-  北極熊: "櫻桃",
+  野豬: "水蜜桃", // boars forage fallen fruit
+  熊貓: "蘋果", // bamboo first, apples as a treat
+  狐狸: "藍莓", // foxes eat berries in summer
+  北極熊: "藍莓", // crowberries and bilberries on the tundra
+  陸龜: "百香果", // Galápagos tortoises eat passion fruit
+  東方神龍: "火龍果", // legend, guards the star temple
+  獨角獸: "楊桃", // legend, guards the star temple
+  // Animals no longer on either trail keep their entry for old handbooks.
+  獅子: "芒果",
   無尾熊: "檸檬",
-  陸龜: "鳳梨",
   大象: "椰子",
   長頸鹿: "橘子",
-  貓頭鷹: "百香果",
-  獨角獸: "楊桃",
 });
+// Meat eaters: they turn fruit down, like their wild kin.
+export const MEAT = Object.freeze({
+  老虎: "鹿、野豬等獵物",
+  山犬: "小型獵物",
+  青蛇: "老鼠、青蛙",
+  貓頭鷹: "老鼠、昆蟲",
+  企鵝: "魚和磷蝦",
+});
+export const eatsFruit = (name) => Object.hasOwn(favorites, name);
 const EXTRA = new Set([
   "哈密瓜",
   "藍莓",

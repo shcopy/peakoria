@@ -1,10 +1,15 @@
 // The handbook outlives a single journey. It is kept apart from the trail save.
 import { zodiac } from "./events.js";
-import { favorites } from "./fruit.js";
+import { favorites, eatsFruit, MEAT } from "./fruit.js";
+import { HABITATS } from "./route.js";
 import { ROUTE, badges, storeKey } from "./route.js";
 
 const KEY = storeKey("peakoria-book-v1");
-const species = Object.keys(favorites);
+// Everything that once lived on the trail, so old handbooks stay valid.
+const species = [...Object.keys(favorites), ...Object.keys(MEAT)];
+// Who lives on the mountains now, and which of them eat fruit.
+const wild = [...new Set(Object.values(HABITATS).flat())];
+const fruitEaters = wild.filter(eatsFruit);
 export const FAST = 360;
 export const BADGES = badges.length;
 const LOG = 60;
@@ -36,15 +41,21 @@ export const achievements = [
     id: "zodiac",
     icon: "🐉",
     name: "生肖之友",
-    hint: "餵過全部十二生肖，可跨旅程累計",
-    progress: (d) => [zodiac.filter((n) => d.fed.includes(n)).length, 12],
+    hint: "餵過或拍到全部十二生肖（肉食的拍到就算），可跨旅程累計",
+    progress: (d) => [
+      zodiac.filter((n) => d.fed.includes(n) || d.shots.includes(n)).length,
+      12,
+    ],
   },
   {
     id: "friends",
     icon: "♥",
     name: "山林知己",
-    hint: "餵過全部 " + species.length + " 種動物",
-    progress: (d) => [d.fed.length, species.length],
+    hint: "餵過山上全部 " + fruitEaters.length + " 種吃水果的動物",
+    progress: (d) => [
+      fruitEaters.filter((n) => d.fed.includes(n)).length,
+      fruitEaters.length,
+    ],
   },
   {
     id: "photo",
@@ -57,8 +68,11 @@ export const achievements = [
     id: "album",
     icon: "🎞",
     name: "山林攝影集",
-    hint: "拍齊 " + species.length + " 種動物",
-    progress: (d) => [d.shots.length, species.length],
+    hint: "拍齊山上 " + wild.length + " 種動物",
+    progress: (d) => [
+      wild.filter((n) => d.shots.includes(n)).length,
+      wild.length,
+    ],
   },
   {
     id: "fast",

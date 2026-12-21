@@ -258,24 +258,34 @@ for (const { z } of taskSpots) taken.push({ z, gap: 4.4 });
 for (const { z } of CAMPS) taken.push({ z, gap: 2 });
 const span = START - SUMMIT;
 
-const herd = [
-  "梅花鹿 猴子",
-  "老虎 獅子 馬 老鼠 水牛 野兔 東方神龍 青蛇 綿羊 公雞 山犬 野豬 赤腹松鼠 猴子 梅花鹿 熊貓 獅子 馬 狐狸 老虎 野兔",
-  "企鵝 北極熊 狐狸 企鵝 無尾熊",
-  "陸龜 大象 野豬 陸龜 東方神龍",
-  "長頸鹿 貓頭鷹 猴子 長頸鹿 貓頭鷹",
-  "獨角獸 貓頭鷹 熊貓 獨角獸 大象 梅花鹿",
-]
-  .join(" ")
-  .split(" ");
+// Who lives where, by the ground and the weather. The farm is the trailhead's
+// meadow; the two legends live only at the star temple.
+const habitat = {
+  farm: "馬 水牛 綿羊 公雞 老鼠",
+  forest: "猴子 梅花鹿 赤腹松鼠 野豬 野兔 狐狸 青蛇 貓頭鷹 山犬 老虎 熊貓",
+  snow: "北極熊 狐狸 企鵝 野兔 綿羊",
+  lava: "陸龜 青蛇 老鼠 陸龜",
+  bridge: "綿羊 猴子 貓頭鷹",
+  star: "貓頭鷹 東方神龍 獨角獸 狐狸",
+};
+export const HABITATS = Object.fromEntries(
+  Object.entries(habitat).map(([k, v]) => [k, v.split(" ")]),
+);
+export const habitatAt = (z) => (z > START - 130 ? "farm" : zoneAt(z));
+const HERD = 44;
 // The index is the target ID on the network, so all players need the same list.
-export const encounters = herd.map((name, i) => {
+const turn = {};
+export const encounters = Array.from({ length: HERD }, (_, i) => {
   if (i < 2) {
     const z = [155.5, 156.95][i];
     taken.push({ z, gap: 2.4 });
-    return [name, z];
+    return [["梅花鹿", "猴子"][i], z];
   }
-  return [name, settle(140 - ((i - 2) * (span - 45)) / (herd.length - 3), 2.4)];
+  const z = settle(140 - ((i - 2) * (span - 45)) / (HERD - 3), 2.4),
+    home = habitatAt(z),
+    list = HABITATS[home];
+  turn[home] = (turn[home] ?? -1) + 1;
+  return [list[turn[home] % list.length], z];
 });
 
 export const badges = MOUNTAIN.badges.map((z) => settle(z, 1));

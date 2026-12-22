@@ -10,6 +10,7 @@ import {
   cleanName,
   listRooms,
   reasons,
+  predict,
 } from "./online.js";
 import { stages, MOUNTAINS, MOUNTAIN, chooseMountain } from "./world.js";
 import { legAt } from "./race.js";
@@ -438,9 +439,16 @@ export function createTeam({
     for (const [id, m] of remote) {
       const p = party.peers.get(id);
       if (!p) continue;
-      const k = 1 - Math.exp(-dt * 12);
-      m.x += (p.x - m.x) * k;
-      m.z += (p.z - m.z) * k;
+      // Aim for where the hiker is now, not where the last message said.
+      const goal = predict(p, now),
+        k = 1 - Math.exp(-dt * 18);
+      if (Math.hypot(goal.x - m.x, goal.z - m.z) > 6) {
+        m.x = goal.x;
+        m.z = goal.z;
+      } else {
+        m.x += (goal.x - m.x) * k;
+        m.z += (goal.z - m.z) * k;
+      }
       m.j += (p.j - m.j) * k;
       m.angle +=
         Math.atan2(Math.sin(p.a - m.angle), Math.cos(p.a - m.angle)) * k;

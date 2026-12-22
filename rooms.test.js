@@ -337,3 +337,22 @@ test("everyone in a room hikes the same mountain", () => {
   assert.ok(w.join(4, { route: 3 }).id);
   assert.ok(reasons.mountain);
 });
+
+test("teammates are drawn where they are now, not a message ago", async () => {
+  const { motion, predict, SEND_EVERY } = await import("./online.js");
+  assert.ok(SEND_EVERY <= 70);
+  const a = { x: 0, z: 100, ...motion(null, { x: 0, z: 100 }, 1000) };
+  const b = { x: 0, z: 99.4, ...motion(a, { x: 0, z: 99.4 }, 1066) };
+  assert.ok(b.vz < -5, "about 9 m/s down the trail");
+  // 100 ms after the last message the hiker has moved on by about a metre.
+  const at = predict(b, 1166);
+  assert.ok(at.z < 99 && at.z > 98.5, String(at.z));
+  // It never guesses more than a quarter second ahead.
+  assert.ok(predict(b, 5000).z > 97);
+  // A jump of many metres (a transition, a restart) is not taken as speed.
+  const c = { x: 0, z: 40, ...motion(b, { x: 0, z: 40 }, 1132) };
+  assert.equal(c.vz, 0);
+  // A long silence starts from standing still.
+  const d = motion(b, { x: 0, z: 99 }, 3000);
+  assert.equal(d.vz, 0);
+});

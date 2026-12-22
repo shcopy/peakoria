@@ -175,7 +175,8 @@ export function createRace({
   big.hidden = true;
   document.body.append(big);
 
-  let change = null;
+  let change = null,
+    wall = NaN;
   // The start line in a room: everyone marks themselves ready, then the host fires the gun.
   const lobby = document.createElement("section");
   lobby.id = "raceLobby";
@@ -208,6 +209,7 @@ export function createRace({
   // Starts the three-second countdown for everyone at once.
   function fire() {
     state().gun = state().elapsed + GUN;
+    wall = performance.now() + GUN * 1000;
     lobby.hidden = true;
     sound.cue("throw");
   }
@@ -252,7 +254,15 @@ export function createRace({
   }
   // The gun: the moment the race started. Unset while a room waits for everyone.
   const started = () => Number.isFinite(state().gun);
-  const raceTime = () => (started() ? state().elapsed - state().gun : -1e9);
+  // Race time runs on the wall clock, so opening a menu does not stop it and
+  // everyone in a room stays on the same second; after a reload it falls back
+  // to the game clock.
+  const raceTime = () =>
+    !started()
+      ? -1e9
+      : Number.isFinite(wall)
+        ? (performance.now() - wall) / 1000
+        : state().elapsed - state().gun;
   const leg = () => legAt(state().z, legs);
   const finished = () => state().marks?.run !== undefined;
 
@@ -421,6 +431,7 @@ export function createRace({
   };
   function reset() {
     change = null;
+    wall = NaN;
     mine = false;
     ready.clear();
     told = 0;

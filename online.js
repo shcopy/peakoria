@@ -7,6 +7,28 @@ import {
   validPose,
 } from "./protocol.js";
 export * from "./protocol.js";
+// How often a moving hiker's position goes out, in milliseconds.
+export const SEND_EVERY = 66;
+// When a pose arrived and how fast that hiker was moving, so others can be
+// drawn where they are now rather than where they were a moment ago.
+export function motion(last, p, now = performance.now()) {
+  const gap = last ? (now - last.at) / 1000 : Infinity;
+  if (!last || gap > 0.6 || gap < 0.015) return { at: now, vx: 0, vz: 0 };
+  const vx = (p.x - last.x) / gap,
+    vz = (p.z - last.z) / gap;
+  // A jump of many metres is a teleport (a transition, a restart), not speed.
+  if (Math.hypot(vx, vz) > 20) return { at: now, vx: 0, vz: 0 };
+  return {
+    at: now,
+    vx: last.vx * 0.4 + vx * 0.6,
+    vz: last.vz * 0.4 + vz * 0.6,
+  };
+}
+// Where a hiker should be drawn now: the last pose, carried on a little by its speed.
+export function predict(p, now = performance.now()) {
+  const ahead = Math.min(0.25, Math.max(0, (now - (p.at ?? now)) / 1000));
+  return { x: p.x + (p.vx ?? 0) * ahead, z: p.z + (p.vz ?? 0) * ahead };
+}
 import { ROUTE } from "./route.js";
 
 // Every message passes through this server, so hikers never connect to each other.
@@ -129,7 +151,7 @@ export class Party {
         const last = this.peers.get(id);
         if (last && last.seq >= p.seq) return;
         if (!last && this.peers.size >= CAPACITY - 1) return;
-        const next = { ...p, name: cleanName(p.name) };
+        const next = { ...p, name: cleanName(p.name), ...motion(last, p) };
         this.peers.set(id, next);
         this.arrive(id, next, !!last && last.wave !== next.wave);
         if (!last) report();
@@ -200,7 +222,7 @@ export class Party {
       };
     });
   }
-  // Positions go out ten times a second while moving, and rarely when standing.
+  // Positions go out fifteen times a second while moving, and rarely when standing.
   start(raw, pose, live) {
     this.stop();
     let eventSeq = Date.now(),
@@ -226,7 +248,7 @@ export class Party {
       raw({ t: "event", e });
       return true;
     };
-    this.tx = setInterval(send, 100);
+    this.tx = setInterval(send, SEND_EVERY);
     this.again = null;
   }
   stop() {

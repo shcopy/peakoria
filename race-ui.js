@@ -18,6 +18,7 @@ import {
   swimObjects,
   jellyAt,
   STING,
+  inLake,
 } from "./race.js";
 
 const $ = (id) => document.getElementById(id);
@@ -439,7 +440,11 @@ export function createRace({
   function pace(sprint) {
     const k = leg();
     if (k === "t1" || k === "t2") return null;
-    const r = LEG_RULES[k],
+    // Across the beach and the shallows the racer runs.
+    const r =
+        k === "swim" && !wet(state().x, state().z)
+          ? LEG_RULES.run
+          : LEG_RULES[k],
       stung = k === "swim" && performance.now() < stungUntil ? STING.slow : 1;
     return {
       speed: (sprint ? r.sprint : r.cruise) * stung,
@@ -544,16 +549,17 @@ export function createRace({
         speed = Math.abs(r.lastZ - z) / Math.max(dt, 1e-3);
       r.lastZ = z;
       let y = height(x, z) + 0.08;
-      if (k === "swim" && t > 0) y = surface(z) - 0.55;
+      const swimming = t > 0 && wet(x, z);
+      if (swimming) y = surface(z) - 0.55;
       r.root.position.set(x, y, z);
       r.root.rotation.y = 0;
       r.root.userData.animate(dt, moving ? (k === "bike" ? 1 : 2) : 0, 0);
       r.root.userData.leg(
-        k === "swim" && t > 0 ? "swim" : k === "bike" ? "bike" : "race",
+        swimming ? "swim" : k === "bike" ? "bike" : "race",
         dt,
         speed,
       );
-      if (d < 26) mark(r.tag, r.root, k === "swim" ? 0.9 : 2.5, r.name);
+      if (d < 26) mark(r.tag, r.root, swimming ? 0.9 : 2.5, r.name);
       else r.tag.hidden = true;
       r.tag.className = "racer";
     }
@@ -584,12 +590,14 @@ export function createRace({
     return true;
   }
   // Where the hiker's body sits: in the water for the swim.
+  // Swimming only where the water is deep: the start beach is run across.
+  const wet = (x, z) => inLake(x, z, pathX(z), legs, start);
   function body(y, z) {
-    return legAt(z, legs) === "swim" && raceTime() >= 0 ? surface(z) - 0.55 : y;
+    return raceTime() >= 0 && wet(state().x, z) ? surface(z) - 0.55 : y;
   }
   const mode = () => {
     const k = leg();
-    return k === "swim" && raceTime() >= 0
+    return raceTime() >= 0 && wet(state().x, state().z)
       ? "swim"
       : k === "bike"
         ? "bike"

@@ -112,6 +112,10 @@ export function lakeDepth(x, z, centre, legs, start) {
   const across = Math.max(0, 1 - Math.max(0, Math.abs(x - centre) - 30) / 15);
   return WATER_DROP * Math.max(0, along) * across;
 }
+// Deep enough to swim: on the beach and in the shallows the racer still runs.
+export const SWIM_DEPTH = 1;
+export const inLake = (x, z, centre, legs, start) =>
+  lakeDepth(x, z, centre, legs, start) >= SWIM_DEPTH;
 // Aid stations: two on the bike leg, two on the run.
 export const aidStations = (legs, finish) => [
   legs.t1 - (legs.t1 - legs.bike) * 0.35,

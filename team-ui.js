@@ -12,8 +12,8 @@ import {
   reasons,
   predict,
 } from "./online.js";
-import { stages, MOUNTAINS, MOUNTAIN, chooseMountain } from "./world.js";
-import { legAt } from "./race.js";
+import { stages, MOUNTAINS, MOUNTAIN, chooseMountain, pathX } from "./world.js";
+import { legAt, inLake } from "./race.js";
 import { hiker, colors } from "./hiker.js";
 import { heroPicker } from "./hero-ui.js";
 import { sexMark } from "./heroes.js";
@@ -481,13 +481,14 @@ export function createTeam({
       );
       // In the triathlon, teammates swim, cycle or run like the hiker does.
       if (MOUNTAIN.race) {
-        const leg = legAt(m.z, MOUNTAIN.legs);
+        const leg = legAt(m.z, MOUNTAIN.legs),
+          swim = inLake(m.x, m.z, pathX(m.z), MOUNTAIN.legs, MOUNTAIN.start);
         m.model.userData.leg(
-          leg === "swim" ? "swim" : leg === "bike" ? "bike" : "race",
+          swim ? "swim" : leg === "bike" ? "bike" : "race",
           dt,
           p.gait ? 6 : 0,
         );
-        if (leg === "swim") m.model.position.y = height(m.x, m.z) + 1.25;
+        if (swim) m.model.position.y = height(m.x, m.z) + 1.25;
       }
       if (p.stance && !m.action) m.model.userData.strike(p.stance, now / 1000);
       head.copy(m.model.position);

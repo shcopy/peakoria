@@ -135,3 +135,12 @@ test("the lake has logs to swim round, jellyfish and fish, all inside the lane",
   assert.deepEqual(jellyAt(lake.jellies[3], 42), jellyAt(lake.jellies[3], 42));
   assert.ok(STING.loss > 0 && STING.slow < 1);
 });
+
+test("racers run across the beach and swim only where it is deep", async () => {
+  const { inLake } = await import("./race.js");
+  const { legs } = tri;
+  assert.ok(!inLake(0, course.start, 0, legs, course.start));
+  assert.ok(!inLake(0, course.start - 5, 0, legs, course.start));
+  assert.ok(inLake(0, 80, 0, legs, course.start));
+  assert.ok(!inLake(0, legs.swim - 2, 0, legs, course.start));
+});

@@ -76,3 +76,37 @@ test("the lake is deep in the middle and dry at both shores", () => {
   assert.ok(aid.slice(0, 2).every((z) => legAt(z, legs) === "bike"));
   assert.ok(aid.slice(2).every((z) => legAt(z, legs) === "run"));
 });
+
+test("a room starts only when everyone in it is ready", async () => {
+  const { allReady, validStart } = await import("./race.js");
+  const ready = new Map([
+    ["a", true],
+    ["b", false],
+  ]);
+  assert.ok(!allReady(["a", "b"], ready));
+  ready.set("b", true);
+  assert.ok(allReady(["a", "b"], ready));
+  assert.ok(!allReady(["a", "b", "c"], ready));
+  assert.ok(allReady(["a"], ready));
+  assert.ok(validStart({ step: "go" }));
+  assert.ok(!validStart({ step: "win" }));
+  const { validEvent } = await import("./events.js");
+  assert.ok(validEvent({ kind: "race", step: "ready", seq: 1 }));
+  assert.ok(!validEvent({ kind: "race", step: "cheat", seq: 2 }));
+});
+
+test("obstacles sit on the bike and run legs only", async () => {
+  globalThis.localStorage = { getItem: () => "tri", setItem() {} };
+  const r = await import("./route.js?tri-obstacles");
+  delete globalThis.localStorage;
+  const l = r.MOUNTAIN.legs;
+  assert.ok(r.hazardSpots.length > 40);
+  for (const h of r.hazardSpots) {
+    assert.ok(h.z < l.t1 - 15, "none in the lake or first transition");
+    assert.ok(
+      !(h.z < l.bike + 5 && h.z > l.t2 - 10),
+      "none in the second transition",
+    );
+    assert.ok(h.z > r.SUMMIT + 20, "the finish straight is clear");
+  }
+});

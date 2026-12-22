@@ -300,6 +300,12 @@ export const MOUNTAINS = [
     vents: [],
     habitat: {},
     hazards: { forest: "" },
+    // Obstacles on the course: puddles, fallen rocks and mud on the road,
+    // and on the run sand traps too. Jump over them running; steer round them on the bike.
+    raceHazards: {
+      bike: "puddle rock mud rock puddle",
+      run: "rock puddle mud rock sand",
+    },
     pen: [],
     gate: 120,
     top: 160,
@@ -545,8 +551,31 @@ const sides = {
   other: [0.9, -0.9, -0.8, 0.8],
 };
 export const hazardSpots = [];
-for (let z = 147, n = 0; z > SUMMIT + 12; z -= 16.5) {
-  const kinds = pattern[zoneAt(z)]?.split(" ").filter(Boolean);
+// Which leg of the race a point is on (the race has no zones to go by).
+function raceLeg(z) {
+  const l = MOUNTAIN.legs;
+  return z > l.swim
+    ? "swim"
+    : z > l.t1
+      ? "t1"
+      : z > l.bike
+        ? "bike"
+        : z > l.t2
+          ? "t2"
+          : "run";
+}
+for (let z = 147, n = 0, slot = 0; z > SUMMIT + 12; z -= 16.5, slot++) {
+  let kinds = pattern[zoneAt(z)]?.split(" ").filter(Boolean);
+  if (MOUNTAIN.race) {
+    const leg = raceLeg(z),
+      l = MOUNTAIN.legs;
+    // None in the water, in transitions, or right after them; half as many on the fast bike.
+    kinds =
+      (leg === "bike" && slot % 2 === 0 && z < l.t1 - 20) ||
+      (leg === "run" && z < l.t2 - 15 && z > SUMMIT + 25)
+        ? MOUNTAIN.raceHazards[leg].split(" ")
+        : [];
+  }
   if (!kinds?.length || zoneAt(z - 9) !== zoneAt(z + 9)) continue;
   const kind = kinds[n % kinds.length],
     r = sizes[kind],

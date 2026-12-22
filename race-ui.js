@@ -14,6 +14,7 @@ import {
   placing,
   splits,
   aidStations,
+  allReady,
 } from "./race.js";
 
 const $ = (id) => document.getElementById(id);
@@ -175,7 +176,83 @@ export function createRace({
   document.body.append(big);
 
   let change = null;
-  const raceTime = () => state().elapsed - GUN;
+  // The start line in a room: everyone marks themselves ready, then the host fires the gun.
+  const lobby = document.createElement("section");
+  lobby.id = "raceLobby";
+  lobby.hidden = true;
+  lobby.innerHTML =
+    "<b>等待選手到齊</b><ul></ul><button class='primary ready'>我準備好了</button><button class='secondary go'>全員到齊・開始比賽</button><small></small>";
+  document.body.append(lobby);
+  const ready = new Map();
+  let mine = false,
+    told = 0;
+  const party = () => team.party;
+  const roomIds = () => [party().id, ...party().peers.keys()].filter(Boolean);
+  const nameOf = (id) =>
+    id === party().id
+      ? team.nickname() + "（你）"
+      : (party().peers.get(id)?.name ?? "山友");
+  function say(step) {
+    told = performance.now();
+    return !!party().publish?.({ kind: "race", step });
+  }
+  lobby.querySelector(".ready").onclick = () => {
+    mine = !mine;
+    ready.set(party().id, mine);
+    say(mine ? "ready" : "unready");
+  };
+  lobby.querySelector(".go").onclick = () => {
+    if (!party().hosting || !allReady(roomIds(), ready)) return;
+    if (say("go")) fire();
+  };
+  // Starts the three-second countdown for everyone at once.
+  function fire() {
+    state().gun = state().elapsed + GUN;
+    lobby.hidden = true;
+    sound.cue("throw");
+  }
+  // Messages from the room about the start. Returns true when it was one.
+  function receive(e, id) {
+    if (e.kind !== "race") return false;
+    if (e.step === "go") {
+      if (id === party().host && !started()) fire();
+    } else ready.set(id, e.step === "ready");
+    return true;
+  }
+  function lobbyFrame(now) {
+    const waiting = !started() && !finished();
+    // Not in a room: race straight away.
+    if (waiting && !party().code) {
+      fire();
+      return;
+    }
+    lobby.hidden = !waiting;
+    if (!waiting) return;
+    // Repeat my state now and then, so hikers who just joined see it.
+    if (now - told > 4000) say(mine ? "ready" : "unready");
+    const ids = roomIds();
+    lobby.querySelector("ul").replaceChildren(
+      ...ids.map((id) => {
+        const li = document.createElement("li");
+        li.textContent = (ready.get(id) ? "✅ " : "⏳ ") + nameOf(id);
+        return li;
+      }),
+    );
+    lobby.querySelector(".ready").textContent = mine
+      ? "取消準備"
+      : "我準備好了";
+    const go = lobby.querySelector(".go");
+    go.hidden = !party().hosting;
+    go.disabled = !allReady(ids, ready);
+    lobby.querySelector("small").textContent = party().hosting
+      ? allReady(ids, ready)
+        ? "大家都準備好了，按開始！"
+        : "等每位選手按「我準備好了」"
+      : "全員準備好後，由房主按開始";
+  }
+  // The gun: the moment the race started. Unset while a room waits for everyone.
+  const started = () => Number.isFinite(state().gun);
+  const raceTime = () => (started() ? state().elapsed - state().gun : -1e9);
   const leg = () => legAt(state().z, legs);
   const finished = () => state().marks?.run !== undefined;
 
@@ -265,10 +342,12 @@ export function createRace({
   }
 
   function frame(now, dt, camera) {
+    lobbyFrame(now);
     const t = raceTime(),
       me = player().position;
     // The countdown.
-    if (t < 0 && !finished()) {
+    if (!started()) big.hidden = true;
+    else if (t < 0 && !finished()) {
       big.hidden = false;
       big.textContent = t < -2 ? "3" : t < -1 ? "2" : "1";
     } else if (t < 0.8 && !finished()) {
@@ -342,10 +421,14 @@ export function createRace({
   };
   function reset() {
     change = null;
+    mine = false;
+    ready.clear();
+    told = 0;
   }
   return {
     pace,
     blocked,
+    receive,
     step,
     frame,
     hurry,

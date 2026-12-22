@@ -2366,3 +2366,39 @@ body:has(#roomstrip:not([hidden])) .map {
 body:has(.welcome:not(.hidden)) #racePanel {
   display: none;
 }
+#raceLobby {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translate(-50%, -50%);
+  width: min(320px, 88vw);
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 18px;
+  background: #102a3ef0;
+  border: 1px solid #7cc7f0;
+  color: #eaf7ff;
+  text-align: center;
+  z-index: 28;
+}
+#raceLobby[hidden],
+#raceLobby button[hidden] {
+  display: none;
+}
+#raceLobby b {
+  font-size: 18px;
+  color: #ffd76a;
+}
+#raceLobby ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  font-size: 15px;
+}
+#raceLobby small {
+  opacity: 0.8;
+}

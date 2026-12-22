@@ -1572,7 +1572,9 @@ const social = createSocial({
 {
   const forestEvents = team.party.onEvent;
   team.party.onEvent = (event, id, p) =>
-    social.receive(event, id, p) || forestEvents?.(event, id, p);
+    race?.receive(event, id) ||
+    social.receive(event, id, p) ||
+    forestEvents?.(event, id, p);
 }
 const photoMode = createPhotoMode({
   canOpen: () => playing && !action,
@@ -1820,6 +1822,8 @@ function start(use, from = 0) {
   forest.reset(use ? saved : null);
   state.strangers = use ? (saved?.strangers ?? {}) : {};
   state.marks = use ? (saved?.marks ?? {}) : {};
+  // The gun: alone it fires after the countdown; in a room it waits for everyone.
+  state.gun = use && Number.isFinite(saved?.gun) ? saved.gun : RACE ? null : 0;
   state.aid = use ? (saved?.aid ?? []) : [];
   race?.reset();
   for (const k of ["fish", "bugs", "frogs"])

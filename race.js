@@ -10,6 +10,12 @@ export const LEG_RULES = {
 export const CHANGE_TIME = 4; // seconds in a transition with no help
 export const CHANGE_TAP = 0.35; // seconds saved by each press of E
 export const GUN = 3; // the countdown before the start
+// Room messages for the shared start: who is ready, and the host's starting gun.
+export const START_STEPS = ["ready", "unready", "go"];
+export const validStart = (e) => START_STEPS.includes(e.step);
+// Everyone in the room must be ready before the host can start.
+export const allReady = (ids, ready) =>
+  ids.length >= 1 && ids.every((id) => ready.get(id) === true);
 
 // Which leg a point on the course belongs to.
 export function legAt(z, legs) {

@@ -579,14 +579,29 @@ export function hiker(color = 0, hero = 0, sex = 2) {
     const thigh = down + atHip;
     return { thigh, shin: down - atAnkle - thigh };
   }
-  root.userData.leg = (mode, dt, speed) => {
-    const racing = mode === "swim" || mode === "bike" || mode === "race";
+  root.userData.leg = (mode, dt, speed, dive = null) => {
+    const racing = ["swim", "bike", "race", "dive"].includes(mode);
     bike.visible = mode === "bike";
     pack.visible = !racing;
     for (const { elbow } of arms)
       if (elbow.userData.pole) elbow.userData.pole.visible = !racing;
     hip.rotation.x = 0;
-    if (mode === "swim") {
+    if (mode === "dive" && dive) {
+      // Arms stretched past the head, body straightening out as it flies in.
+      hip.rotation.x = -1.5 * dive.tilt;
+      hip.position.set(0, 0.95 - 0.6 * dive.tilt, 0);
+      torso.rotation.set(-0.15 * (1 - dive.tilt), 0, 0);
+      head.rotation.set(0.25, 0, 0);
+      for (const { arm, elbow, s } of arms) {
+        arm.rotation.set(Math.PI * (0.55 + 0.45 * dive.tilt), 0, s * 0.08);
+        elbow.rotation.x = 0.05;
+      }
+      for (const { thigh, shin, foot } of legs) {
+        thigh.rotation.set(0.25 * (1 - dive.tilt), 0, 0);
+        shin.rotation.x = -0.3 * (1 - dive.tilt);
+        foot.rotation.x = -1.2 * dive.tilt;
+      }
+    } else if (mode === "swim") {
       // Front crawl: face down, body rolling, arms turning over in turn.
       const p = phase * 0.7,
         turn = Math.PI * 2;

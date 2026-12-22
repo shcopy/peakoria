@@ -2870,7 +2870,13 @@ function loop(now) {
   const tired = clamp((60 - state.st) / 50, 0, 1);
   if (!action && !(photoMode.stance && !moving)) player.userData.tire(t, tired);
   catchStep(dt);
-  if (race) player.userData.leg(race.mode(), dt, Math.hypot(slide.x, slide.z));
+  if (race)
+    player.userData.leg(
+      race.mode(),
+      dt,
+      Math.hypot(slide.x, slide.z),
+      race.dive(),
+    );
   effort(dt, tired, zoneAt(state.z));
   const trip = (now - stumble) / 520;
   if (trip >= 0 && trip < 1 && !action) player.userData.flinch(trip);

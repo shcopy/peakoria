@@ -19,6 +19,8 @@ import {
   jellyAt,
   STING,
   inLake,
+  DIVE_TIME,
+  divePose,
 } from "./race.js";
 
 const $ = (id) => document.getElementById(id);
@@ -550,14 +552,23 @@ export function createRace({
       r.lastZ = z;
       let y = height(x, z) + 0.08;
       const swimming = t > 0 && wet(x, z);
-      if (swimming) y = surface(z) - 0.55;
+      // Computer racers dive in too, the moment they reach deep water.
+      if (swimming && !r.wet) r.diveAt = now;
+      r.wet = swimming;
+      const dive =
+        (now - (r.diveAt ?? -1e9)) / 1000 < DIVE_TIME
+          ? divePose((now - r.diveAt) / 1000 / DIVE_TIME)
+          : null;
+      if (dive) y += (surface(z) - 0.55 - y) * dive.tilt + dive.lift;
+      else if (swimming) y = surface(z) - 0.55;
       r.root.position.set(x, y, z);
       r.root.rotation.y = 0;
       r.root.userData.animate(dt, moving ? (k === "bike" ? 1 : 2) : 0, 0);
       r.root.userData.leg(
-        swimming ? "swim" : k === "bike" ? "bike" : "race",
+        dive ? "dive" : swimming ? "swim" : k === "bike" ? "bike" : "race",
         dt,
         speed,
+        dive,
       );
       if (d < 26) mark(r.tag, r.root, swimming ? 0.9 : 2.5, r.name);
       else r.tag.hidden = true;
@@ -592,20 +603,39 @@ export function createRace({
   // Where the hiker's body sits: in the water for the swim.
   // Swimming only where the water is deep: the start beach is run across.
   const wet = (x, z) => inLake(x, z, pathX(z), legs, start);
+  // A dive marks the step from the shallows into deep water.
+  let wasWet = false,
+    diveAt = -1e9;
+  const diving = (now = performance.now()) =>
+    (now - diveAt) / 1000 < DIVE_TIME
+      ? divePose((now - diveAt) / 1000 / DIVE_TIME)
+      : null;
   function body(y, z) {
-    return raceTime() >= 0 && wet(state().x, z) ? surface(z) - 0.55 : y;
+    const inWater = raceTime() >= 0 && wet(state().x, z);
+    if (inWater && !wasWet && leg() === "swim") {
+      diveAt = performance.now();
+      sound.cue("jump");
+    }
+    wasWet = inWater;
+    const d = diving();
+    if (d) return y + (surface(z) - 0.55 - y) * d.tilt + d.lift;
+    return inWater ? surface(z) - 0.55 : y;
   }
   const mode = () => {
     const k = leg();
-    return raceTime() >= 0 && wet(state().x, state().z)
-      ? "swim"
-      : k === "bike"
-        ? "bike"
-        : "race";
+    return diving()
+      ? "dive"
+      : raceTime() >= 0 && wet(state().x, state().z)
+        ? "swim"
+        : k === "bike"
+          ? "bike"
+          : "race";
   };
   function reset() {
     change = null;
     wall = NaN;
+    wasWet = false;
+    diveAt = -1e9;
     mine = false;
     ready.clear();
     told = 0;
@@ -614,6 +644,7 @@ export function createRace({
     pace,
     blocked,
     receive,
+    dive: () => diving(),
     step,
     frame,
     hurry,

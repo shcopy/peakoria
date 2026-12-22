@@ -116,6 +116,13 @@ export function lakeDepth(x, z, centre, legs, start) {
 export const SWIM_DEPTH = 1;
 export const inLake = (x, z, centre, legs, start) =>
   lakeDepth(x, z, centre, legs, start) >= SWIM_DEPTH;
+// The dive into the lake: how long it lasts, and where the body is along it.
+export const DIVE_TIME = 0.75;
+// From standing on the shore (0) to flat in the water (1), with a little flight.
+export function divePose(k) {
+  const e = Math.min(1, Math.max(0, k));
+  return { tilt: e * e * (3 - 2 * e), lift: Math.sin(Math.PI * e) * 0.6 };
+}
 // Aid stations: two on the bike leg, two on the run.
 export const aidStations = (legs, finish) => [
   legs.t1 - (legs.t1 - legs.bike) * 0.35,

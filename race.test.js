@@ -144,3 +144,12 @@ test("racers run across the beach and swim only where it is deep", async () => {
   assert.ok(inLake(0, 80, 0, legs, course.start));
   assert.ok(!inLake(0, legs.swim - 2, 0, legs, course.start));
 });
+
+test("the dive goes from standing to flat in the water with a short flight", async () => {
+  const { divePose, DIVE_TIME } = await import("./race.js");
+  assert.ok(DIVE_TIME > 0.4 && DIVE_TIME < 1.2);
+  assert.deepEqual(divePose(0), { tilt: 0, lift: 0 });
+  assert.equal(divePose(1).tilt, 1);
+  assert.ok(divePose(0.5).lift > 0.5);
+  assert.ok(divePose(0.3).tilt < divePose(0.7).tilt);
+});

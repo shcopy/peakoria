@@ -110,3 +110,28 @@ test("obstacles sit on the bike and run legs only", async () => {
     assert.ok(h.z > r.SUMMIT + 20, "the finish straight is clear");
   }
 });
+
+test("the lake has logs to swim round, jellyfish and fish, all inside the lane", async () => {
+  const { swimObjects, jellyAt, STING } = await import("./race.js");
+  const lake = swimObjects(course.start, tri.legs.swim);
+  assert.equal(lake.logs.length, 6);
+  assert.equal(lake.jellies.length, 10);
+  assert.ok(lake.fish.length >= 4);
+  for (const l of lake.logs) {
+    assert.ok(l.z < course.start - 10 && l.z > tri.legs.swim + 10);
+    // Each log leaves at least two metres of open water beside it in the 14 m lane.
+    const half = (Math.abs(Math.cos(l.turn)) * l.length) / 2;
+    const left = l.side - half + 7,
+      right = 7 - (l.side + half);
+    assert.ok(Math.max(left, right) > 2, "a way past log " + l.id);
+  }
+  for (const j of lake.jellies)
+    for (const t of [0, 30, 90]) {
+      const p = jellyAt(j, t);
+      assert.ok(Math.abs(p.side) < 6.5);
+      assert.ok(p.z < course.start - 5 && p.z > tri.legs.swim + 5);
+    }
+  // The same moment puts a jellyfish in the same place for everyone.
+  assert.deepEqual(jellyAt(lake.jellies[3], 42), jellyAt(lake.jellies[3], 42));
+  assert.ok(STING.loss > 0 && STING.slow < 1);
+});

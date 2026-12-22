@@ -2815,9 +2815,12 @@ function loop(now) {
       state.stage = next;
       reachStage(next);
       tell("抵達 " + stages[next].name);
-      if (next === 1) setWeather("fog");
-      else if (next === 2) setWeather("rain");
-      else if (next === 4) setWeather("clear");
+      // The mountains greet each stage with set weather; race day stays fair.
+      if (!RACE) {
+        if (next === 1) setWeather("fog");
+        else if (next === 2) setWeather("rain");
+        else if (next === 4) setWeather("clear");
+      }
     }
     if (zone !== lastZone) {
       lastZone = zone;

@@ -15,6 +15,9 @@ import {
   splits,
   aidStations,
   allReady,
+  swimObjects,
+  jellyAt,
+  STING,
 } from "./race.js";
 
 const $ = (id) => document.getElementById(id);
@@ -90,6 +93,155 @@ export function createRace({
         scene,
         false,
       );
+  // The lake's company: floating logs to swim round, jellyfish that sting, fish.
+  const lake = swimObjects(start, legs.swim);
+  const bark = mat(0x6b4a2c),
+    logs = lake.logs.map((l) => {
+      const x = pathX(l.z) + l.side,
+        g = new T.Group();
+      g.position.set(x, surface(l.z) - 0.05, l.z);
+      g.rotation.y = l.turn;
+      const trunk = mesh(
+        new T.CylinderGeometry(0.26, 0.3, l.length, 9),
+        bark,
+        0,
+        0,
+        0,
+        g,
+      );
+      trunk.rotation.z = Math.PI / 2;
+      mesh(
+        new T.CylinderGeometry(0.05, 0.03, 0.6, 5),
+        bark,
+        0.6,
+        0.25,
+        0.1,
+        g,
+      ).rotation.set(0.4, 0, 0.7);
+      scene.add(g);
+      // The log blocks the swimmer along its whole length.
+      for (let d = -l.length / 2 + 0.3; d <= l.length / 2 - 0.3; d += 0.5)
+        solids.block(
+          x + Math.cos(l.turn) * d,
+          l.z - Math.sin(l.turn) * d,
+          0.32,
+        );
+      return { ...l, g, y: g.position.y };
+    });
+  const jellyMat = new T.MeshStandardMaterial({
+      color: 0xf4a6d7,
+      emissive: 0x7a2f63,
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0.75,
+      roughness: 0.2,
+    }),
+    jellies = lake.jellies.map((j) => {
+      const g = new T.Group(),
+        bell = mesh(
+          new T.SphereGeometry(0.46, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+          jellyMat,
+          0,
+          0,
+          0,
+          g,
+          false,
+        );
+      bell.scale.y = 0.8;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        mesh(
+          new T.CylinderGeometry(0.015, 0.008, 0.7, 4),
+          jellyMat,
+          Math.cos(a) * 0.2,
+          -0.35,
+          Math.sin(a) * 0.2,
+          g,
+          false,
+        );
+      }
+      scene.add(g);
+      return { ...j, g, bell, hit: -1e9 };
+    });
+  const scales = [0xd9a441, 0x6fb6d9, 0xe0704a],
+    schools = lake.fish.map((f, k) => {
+      const fishes = Array.from({ length: f.count }, (_, i) => {
+        const g = new T.Group(),
+          m = mat(scales[(k + i) % 3]);
+        mesh(new T.SphereGeometry(0.12, 8, 6), m, 0, 0, 0, g, false).scale.set(
+          1,
+          0.6,
+          2.1,
+        );
+        const tail = mesh(
+          new T.ConeGeometry(0.08, 0.16, 4),
+          m,
+          0,
+          0,
+          0.27,
+          g,
+          false,
+        );
+        tail.rotation.x = Math.PI / 2;
+        scene.add(g);
+        return {
+          g,
+          offset: (i / f.count) * Math.PI * 2,
+          r: 0.8 + (i % 3) * 0.35,
+        };
+      });
+      return { ...f, fishes };
+    });
+  let stungUntil = 0;
+  // Moves the lake's things and checks the swimmer against the jellyfish.
+  function lakeFrame(now, t) {
+    const time = now / 1000,
+      clock = Math.max(0, t),
+      me = player().position,
+      near =
+        Math.abs(me.z - (start + legs.swim) / 2) < (start - legs.swim) / 2 + 60;
+    for (const l of logs) {
+      l.g.visible = near;
+      l.g.position.y = l.y + Math.sin(time * 1.3 + l.id) * 0.05;
+      l.g.rotation.x = Math.sin(time * 0.9 + l.id) * 0.04;
+    }
+    for (const j of jellies) {
+      j.g.visible = near;
+      if (!near) continue;
+      const p = jellyAt(j, clock),
+        x = pathX(p.z) + p.side,
+        pulse = Math.sin(time * 2.4 + j.phase);
+      // The bell rides just above the water so swimmers can spot it.
+      j.g.position.set(x, surface(p.z) - 0.08 + pulse * 0.06, p.z);
+      j.bell.scale.set(1 + pulse * 0.08, 0.8 - pulse * 0.1, 1 + pulse * 0.08);
+      // A sting: some stamina and a moment of slow strokes.
+      if (
+        legAt(state().z, legs) === "swim" &&
+        raceTime() >= 0 &&
+        Math.hypot(me.x - x, me.z - p.z) < STING.reach &&
+        now - j.hit > STING.again * 1000
+      ) {
+        j.hit = now;
+        stungUntil = now + STING.time * 1000;
+        state().st = Math.max(5, state().st - STING.loss);
+        sound.cue("burn");
+        tell("🪼 被水母螫到！體力 -" + STING.loss + "，划水變慢");
+      }
+    }
+    for (const s of schools)
+      for (const f of s.fishes) {
+        f.g.visible = near;
+        if (!near) continue;
+        const a = time * 0.9 + f.offset,
+          x = pathX(s.z) + s.side + Math.cos(a) * f.r * 2,
+          z = s.z + Math.sin(a) * f.r * 2.6;
+        // Now and then a fish leaps clear of the water.
+        const leap = Math.max(0, Math.sin(a * 1.7 + f.offset * 3)) ** 8;
+        f.g.position.set(x, surface(z) - 0.18 + leap * 0.7, z);
+        f.g.rotation.y = -a;
+        f.g.rotation.x = -leap * 0.8;
+      }
+  }
   // Arches over the start, both transitions and the finish.
   function arch(z, text, color) {
     const x = pathX(z),
@@ -283,9 +435,10 @@ export function createRace({
   function pace(sprint) {
     const k = leg();
     if (k === "t1" || k === "t2") return null;
-    const r = LEG_RULES[k];
+    const r = LEG_RULES[k],
+      stung = k === "swim" && performance.now() < stungUntil ? STING.slow : 1;
     return {
-      speed: sprint ? r.sprint : r.cruise,
+      speed: (sprint ? r.sprint : r.cruise) * stung,
       drain: sprint ? r.sprintDrain : r.drain,
       leg: k,
     };
@@ -355,6 +508,7 @@ export function createRace({
     lobbyFrame(now);
     const t = raceTime(),
       me = player().position;
+    lakeFrame(now, t);
     // The countdown.
     if (!started()) big.hidden = true;
     else if (t < 0 && !finished()) {

@@ -119,3 +119,42 @@ export const aidStations = (legs, finish) => [
   legs.t2 - (legs.t2 - finish) * 0.33,
   legs.t2 - (legs.t2 - finish) * 0.7,
 ];
+
+// Things in the lake. Same for everyone, so they line up in a room.
+// Logs float across part of the lane; jellyfish drift and sting; fish are company.
+export const STING = { loss: 8, slow: 0.5, time: 1.4, again: 6, reach: 0.95 };
+export function swimObjects(start, swimEnd) {
+  const span = start - 14 - (swimEnd + 16),
+    at = (f) => start - 14 - span * f;
+  return {
+    logs: [0.1, 0.27, 0.44, 0.6, 0.76, 0.92].map((f, i) => ({
+      id: i,
+      z: at(f),
+      side: [2.4, -3, 0.6, -1.8, 3.2, -0.4][i],
+      length: [3.2, 2.6, 3.6, 2.8, 3, 3.4][i],
+      turn: [0.35, -0.5, 0.1, 0.6, -0.25, 0.45][i],
+    })),
+    jellies: [0.06, 0.18, 0.33, 0.39, 0.52, 0.67, 0.71, 0.84, 0.88, 0.97].map(
+      (f, i) => ({
+        id: i,
+        z: at(f),
+        side: [-1.5, 3.5, -4, 1.8, -0.5, 4.2, -2.6, 0.8, -3.6, 2.2][i],
+        drift: 0.6 + (i % 3) * 0.35,
+        phase: i * 1.7,
+      }),
+    ),
+    fish: [0.12, 0.3, 0.5, 0.7, 0.86].map((f, i) => ({
+      id: i,
+      z: at(f),
+      side: i % 2 ? 4 : -4,
+      count: 6 + (i % 3),
+    })),
+  };
+}
+// Where a jellyfish is at time t: a slow loop around its spot.
+export function jellyAt(j, t) {
+  return {
+    side: j.side + Math.sin(t * 0.35 * j.drift + j.phase) * 1.6,
+    z: j.z + Math.cos(t * 0.27 * j.drift + j.phase) * 1.2,
+  };
+}

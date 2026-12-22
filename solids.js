@@ -45,6 +45,8 @@ export function createSolids(pathX) {
       if (r > 0.04) put({ x, z, r, ...options }, r + BODY);
     },
     box: (x, z, hw, hd) => put({ x, z, hw, hd }, hd + BODY),
+    // An obstacle meant to sit on the course itself, so it is never trimmed.
+    block: (x, z, r) => put({ x, z, r }, r + BODY),
     near: (z) => cells.get(Math.floor(z / CELL)) ?? [],
     // Moves in short steps, so a slow frame cannot tunnel through a trunk.
     move(body, dx, dz, jump, others, dt) {

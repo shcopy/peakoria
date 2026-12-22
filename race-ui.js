@@ -294,7 +294,7 @@ export function createRace({
       r.root.rotation.y = 0;
       r.root.userData.animate(dt, moving ? (k === "bike" ? 1 : 2) : 0, 0);
       r.root.userData.leg(
-        k === "swim" && t > 0 ? "swim" : k === "bike" ? "bike" : "run",
+        k === "swim" && t > 0 ? "swim" : k === "bike" ? "bike" : "race",
         dt,
         speed,
       );
@@ -338,7 +338,7 @@ export function createRace({
       ? "swim"
       : k === "bike"
         ? "bike"
-        : "run";
+        : "race";
   };
   function reset() {
     change = null;

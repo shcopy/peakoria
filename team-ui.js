@@ -475,7 +475,7 @@ export function createTeam({
       if (MOUNTAIN.race) {
         const leg = legAt(m.z, MOUNTAIN.legs);
         m.model.userData.leg(
-          leg === "swim" ? "swim" : leg === "bike" ? "bike" : "run",
+          leg === "swim" ? "swim" : leg === "bike" ? "bike" : "race",
           dt,
           p.gait ? 6 : 0,
         );

@@ -527,68 +527,109 @@ export function hiker(color = 0, hero = 0, sex = 2) {
     bike.add(w);
     wheels.push(w);
   }
-  const rail = (len, x, y, z, rx) => {
-    const m = new T.Mesh(
-      new T.CylinderGeometry(0.025, 0.025, len, 6),
-      frameMat,
-    );
-    m.position.set(x, y, z);
-    m.rotation.x = rx;
+  // Frame: seat tube, down tube, top tube, stays and fork.
+  const bar3 = (y1, z1, y2, z2) => {
+    const len = Math.hypot(y2 - y1, z2 - z1),
+      m = new T.Mesh(new T.CylinderGeometry(0.022, 0.022, len, 6), frameMat);
+    m.position.set(0, (y1 + y2) / 2, (z1 + z2) / 2);
+    m.rotation.x = Math.atan2(z2 - z1, y2 - y1);
     bike.add(m);
   };
-  rail(0.95, 0, 0.62, 0, Math.PI / 2 - 0.15);
-  rail(0.6, 0, 0.62, 0.22, 0.35);
-  rail(0.55, 0, 0.62, -0.42, -0.25);
-  rail(0.45, 0, 0.45, 0.3, -0.9);
-  const seat = new T.Mesh(new T.BoxGeometry(0.1, 0.04, 0.22), tyre);
-  seat.position.set(0, 0.9, 0.24);
+  bar3(0.38, -0.06, 0.86, 0.14);
+  bar3(0.38, -0.06, 0.8, -0.42);
+  bar3(0.86, 0.14, 0.8, -0.42);
+  bar3(0.38, -0.06, 0.36, 0.52);
+  bar3(0.86, 0.14, 0.36, 0.52);
+  bar3(0.8, -0.42, 0.36, -0.52);
+  bar3(0.8, -0.42, 0.92, -0.45);
+  const crank = new T.Mesh(
+    new T.CylinderGeometry(0.06, 0.06, 0.05, 10),
+    new T.MeshStandardMaterial({ color: 0x555555 }),
+  );
+  crank.rotation.z = Math.PI / 2;
+  crank.position.set(0, 0.38, -0.06);
+  bike.add(crank);
+  const seat = new T.Mesh(new T.BoxGeometry(0.1, 0.04, 0.24), tyre);
+  seat.position.set(0, 0.89, 0.17);
   const bar = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.42, 6), tyre);
   bar.rotation.z = Math.PI / 2;
-  bar.position.set(0, 0.92, -0.5);
+  bar.position.set(0, 0.93, -0.47);
   bike.add(seat, bar);
   bike.visible = false;
   root.add(bike);
   // Swimming, cycling or running; the walk cycle drives the pose.
+  // Conventions for these joints: a positive x turn swings an arm or thigh
+  // forward, a negative one bends a knee back; the torso leans forward when negative.
+  const THIGH = 0.414,
+    SHIN = 0.407,
+    BB = { y: 0.38, z: -0.06 },
+    CRANK = 0.16;
+  // Two-bone reach: the angles that put the ankle at (y, z) from the hip.
+  function reachLeg(hy, hz, ty, tz) {
+    const dy = ty - hy,
+      dz = tz - hz,
+      far = Math.min(Math.hypot(dy, dz), THIGH + SHIN - 0.005),
+      down = Math.atan2(-dz, -dy),
+      atHip = Math.acos(
+        (THIGH * THIGH + far * far - SHIN * SHIN) / (2 * THIGH * far),
+      ),
+      atAnkle = Math.acos(
+        (SHIN * SHIN + far * far - THIGH * THIGH) / (2 * SHIN * far),
+      );
+    const thigh = down + atHip;
+    return { thigh, shin: down - atAnkle - thigh };
+  }
   root.userData.leg = (mode, dt, speed) => {
+    const racing = mode === "swim" || mode === "bike" || mode === "race";
     bike.visible = mode === "bike";
+    pack.visible = !racing;
+    for (const { elbow } of arms)
+      if (elbow.userData.pole) elbow.userData.pole.visible = !racing;
     hip.rotation.x = 0;
     if (mode === "swim") {
-      const p = phase * 0.7;
-      hip.rotation.x = -1.42;
-      hip.position.y = 0.32;
+      // Front crawl: face down, body rolling, arms turning over in turn.
+      const p = phase * 0.7,
+        turn = Math.PI * 2;
+      hip.rotation.x = -1.5;
+      hip.position.y = 0.3;
       hip.position.z = 0;
       torso.rotation.x = 0;
-      torso.rotation.y = Math.sin(p) * 0.25;
-      head.rotation.x = -0.9 + 0.15 * Math.sin(p * 2);
-      head.rotation.y = Math.sin(p) * 0.35;
+      torso.rotation.y = 0.35 * Math.sin(p);
+      head.rotation.x = -0.35;
+      head.rotation.y = 0.9 * Math.max(0, Math.sin(p)) ** 6;
       for (const { arm, elbow, s } of arms) {
-        arm.rotation.set(-(p + (s > 0 ? Math.PI : 0)), 0, s * 0.15);
-        elbow.rotation.x = 0.3;
+        const a = (((p + (s > 0 ? Math.PI : 0)) % turn) + turn) % turn,
+          angle = Math.PI - a;
+        arm.rotation.set(angle, 0, s * 0.12);
+        // Pull with a long arm, bring it back over the water with a high elbow.
+        elbow.rotation.x = angle < 0 ? 1.2 : 0.25;
       }
       for (const [i, { thigh, shin, foot }] of legs.entries()) {
-        thigh.rotation.x = 0.25 * Math.sin(p * 3 + i * Math.PI);
-        shin.rotation.x = -0.15;
-        foot.rotation.x = 0.8;
+        thigh.rotation.set(0.18 * Math.sin(p * 3 + i * Math.PI), 0, 0);
+        shin.rotation.x =
+          -0.15 - 0.12 * Math.max(0, Math.sin(p * 3 + i * Math.PI));
+        foot.rotation.x = -1.3;
       }
     } else if (mode === "bike") {
+      // Seated on the saddle, leaning to the bars, feet turning the cranks.
       const p = phase * 0.8;
       for (const w of wheels) w.rotation.x -= speed * dt * 3;
-      hip.position.y = 0.98;
-      hip.position.z = 0.22;
-      torso.rotation.x = -0.55;
+      hip.position.set(0, 0.95, 0.16);
+      torso.rotation.x = -0.75;
       torso.rotation.y = 0;
-      head.rotation.x = 0.35;
+      head.rotation.x = 0.55;
       for (const [i, { thigh, shin, foot }] of legs.entries()) {
-        const a = p + i * Math.PI;
-        thigh.rotation.x = -1.15 + 0.45 * Math.sin(a);
-        shin.rotation.x = 1.25 + 0.5 * Math.sin(a + 0.8);
-        foot.rotation.x = 0.1;
-        thigh.rotation.z = 0;
+        const a = p + i * Math.PI,
+          ty = BB.y + CRANK * Math.cos(a) + 0.07,
+          tz = BB.z + CRANK * Math.sin(a);
+        const r = reachLeg(0.95, 0.16, ty, tz);
+        thigh.rotation.set(r.thigh, 0, 0);
+        shin.rotation.x = r.shin;
+        foot.rotation.x = -(r.thigh + r.shin) + 0.15;
       }
       for (const { arm, elbow, s } of arms) {
-        arm.rotation.set(-1.05, 0, s * 0.1);
-        elbow.rotation.x = 0.35;
-        if (elbow.userData.pole) elbow.userData.pole.visible = false;
+        arm.rotation.set(1.6, 0, s * 0.08);
+        elbow.rotation.x = 0.2;
       }
     } else hip.position.z = 0;
   };

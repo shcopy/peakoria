@@ -1980,7 +1980,7 @@ const campNear = () =>
     ({ z }) => Math.abs(state.z - z) < 9 && Math.abs(state.x - pathX(z)) < 12,
   );
 function doJump() {
-  if (race && race.mode() !== "run") return;
+  if (race && race.mode() !== "race") return;
   if (playing && !action && jump <= 0.001 && state.st > 4) {
     jumpVel = 5.5;
     sound.cue("jump");

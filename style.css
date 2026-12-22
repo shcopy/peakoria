@@ -2402,3 +2402,12 @@ body:has(.welcome:not(.hidden)) #racePanel {
 #raceLobby small {
   opacity: 0.8;
 }
+#racePanel[hidden] {
+  display: none;
+}
+/* Any menu over the game hides the race overlays. */
+body:has(#overlay:not(.hidden)) #racePanel,
+body:has(#overlay:not(.hidden)) #raceBig,
+body:has(#overlay:not(.hidden)) #raceLobby {
+  display: none;
+}

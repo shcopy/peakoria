@@ -3039,7 +3039,7 @@ function loop(now) {
   team.frame(dt);
   forest.frame(now, dt);
   social.frame(now, dt);
-  race?.frame(now, dt);
+  race?.frame(now, dt, begun && playing);
   forageFrame();
   inspector.frame();
   showMedal(now);

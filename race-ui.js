@@ -319,6 +319,7 @@ export function createRace({
   // The race panel.
   const panel = document.createElement("section");
   panel.id = "racePanel";
+  panel.hidden = true;
   panel.innerHTML =
     "<b class='leg'></b><span class='time'></span><span class='rank'></span><small class='note'></small>";
   document.body.append(panel);
@@ -356,7 +357,8 @@ export function createRace({
   };
   lobby.querySelector(".go").onclick = () => {
     if (!party().hosting || !allReady(roomIds(), ready)) return;
-    if (say("go")) fire();
+    // Alone in the room there is no one to tell; the gun fires all the same.
+    if (say("go") || party().peers.size === 0) fire();
   };
   // Starts the three-second countdown for everyone at once.
   function fire() {
@@ -401,7 +403,9 @@ export function createRace({
     lobby.querySelector("small").textContent = party().hosting
       ? allReady(ids, ready)
         ? "大家都準備好了，按開始！"
-        : "等每位選手按「我準備好了」"
+        : ids.length > 1
+          ? "等每位選手按「我準備好了」"
+          : "還沒有人加入：也可以自己按準備後開始"
       : "全員準備好後，由房主按開始";
   }
   // The gun: the moment the race started. Unset while a room waits for everyone.
@@ -504,7 +508,15 @@ export function createRace({
     }
   }
 
-  function frame(now, dt, camera) {
+  function frame(now, dt, active = true) {
+    // Nothing of the race shows, and the gun never fires, until the hiker is
+    // actually on the course: not on the start screen and not behind a menu.
+    panel.hidden = !active;
+    if (!active) {
+      lobby.hidden = true;
+      big.hidden = true;
+      return;
+    }
     lobbyFrame(now);
     const t = raceTime(),
       me = player().position;
